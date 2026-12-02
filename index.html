@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>出欠</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFFFFF;--ink:#0E1B2B;--mute:#55657A;--line:#D5DBE3;--blue:#1E56C8;--yellow:#FFC81E;--sky:#E8F0FB}
+html{overscroll-behavior-y:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans JP',system-ui,sans-serif;-webkit-tap-highlight-color:transparent;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+.num{font-family:'Archivo','Noto Sans JP',sans-serif}
+button{font-family:inherit;color:inherit}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto}
+header{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:6px solid var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header small{font-size:13px;font-weight:700}
+h1{margin:2px 0 0;font-weight:900;font-size:32px;line-height:1.1;letter-spacing:-.01em}
+h1 .num{font-weight:800}
+.pill{font-weight:700;font-size:13px;background:var(--sky);border:0;border-radius:6px;padding:8px 10px;cursor:pointer;white-space:nowrap}
+.icon{font-size:13px;font-weight:700;background:none;border:2px solid var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer}
+.g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px}
+@media(min-width:600px){.g{grid-template-columns:repeat(8,1fr)}}
+.c{height:64px;border:0;border-radius:6px;background:var(--sky);display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 26px/1 'Archivo',sans-serif;position:relative;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.c s{text-decoration:none;font:900 13px/1 'Noto Sans JP';margin-top:4px}
+.c.欠{background:var(--blue);color:#fff}.c.遅{background:var(--yellow)}.c.早{background:#fff;box-shadow:inset 0 0 0 3px var(--ink)}.c.公,.c.停,.c.忌{background:var(--ink);color:#fff}
+.c b{position:absolute;top:3px;right:4px;font:700 10px/1 'Noto Sans JP';color:var(--blue)}
+.c.欠 b,.c.公 b,.c.停 b,.c.忌 b{color:#fff}
+.c b.over{background:var(--ink);color:#fff;padding:2px 3px;border-radius:3px}
+.sum{display:flex;gap:8px;margin:4px 12px;flex-wrap:wrap}
+.sum span{background:var(--sky);border-radius:20px;padding:4px 10px;font-weight:700;font-size:14px}
+.note{margin:8px 14px;font-size:13px;color:var(--mute);line-height:1.7}
+.empty{margin:28px 16px;font-size:15px;line-height:1.8}
+.big{display:block;width:calc(100% - 24px);margin:10px 12px;padding:14px;border:0;border-radius:8px;background:var(--ink);color:#fff;font-weight:900;font-size:16px;cursor:pointer}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav.tabs button{flex:1;border:0;background:none;padding:12px 0 14px;font-weight:900;font-size:15px;cursor:pointer}
+nav.tabs button[aria-selected=true]{background:var(--ink);color:#fff}
+section[hidden]{display:none}
+.sheet{position:fixed;inset:0;background:rgba(14,27,43,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet[hidden]{display:none}
+.panel{background:#fff;width:100%;max-width:560px;border-radius:12px 12px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:85vh;overflow:auto}
+.panel h2{margin:0 0 10px;font-size:18px;font-weight:900}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opts button{border:0;border-radius:8px;background:var(--sky);padding:14px 6px;font-weight:900;font-size:16px;cursor:pointer}
+.opts button.on{background:var(--ink);color:#fff}
+.opts .早k{background:#fff;box-shadow:inset 0 0 0 3px var(--ink)}.opts .欠k{background:var(--blue);color:#fff}.opts .遅k{background:var(--yellow)}.opts .公k,.opts .停k,.opts .忌k{background:var(--ink);color:#fff}
+label.f{display:block;font-weight:700;font-size:14px;margin:12px 0 6px}
+input[type=date],input[type=number],input[type=url]{font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:6px;width:100%}
+.close{margin-top:14px;width:100%;border:2px solid var(--ink);background:#fff;border-radius:8px;padding:12px;font-weight:900;font-size:15px;cursor:pointer}
+table.sz{border-collapse:collapse;width:100%}
+table.sz td{padding:6px 4px;border-bottom:1px solid var(--line);font-weight:700}
+table.sz input{width:90px}
+.c.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
+.c.遅早{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
+.dnav{display:flex;align-items:center;gap:6px}
+.dnav button{border:2px solid var(--ink);background:#fff;border-radius:6px;width:40px;height:36px;font-weight:900;font-size:18px;cursor:pointer}
+.dnav input{width:auto;padding:5px 8px;font-size:15px;font-weight:700}
+.tt{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 12px 0}
+@media(min-width:600px){.tt{grid-template-columns:repeat(6,1fr)}}
+.tt div{background:var(--sky);border-radius:6px;padding:5px 6px;font-size:12px;font-weight:700;line-height:1.35}
+.tt div.now{background:var(--ink);color:#fff}
+.tt b{font:800 15px/1 'Archivo';margin-right:4px}
+h3{margin:18px 14px 6px;font-size:15px;font-weight:900}
+.later{margin:0 12px;border-top:2px solid var(--ink)}
+.later .it{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.later .no{font:800 22px/1 'Archivo';min-width:44px}
+.later .st{font-weight:700;font-size:13px;min-width:70px}
+.later .ps{display:flex;gap:4px;flex-wrap:wrap}
+.later .ps button{border:0;background:var(--sky);border-radius:6px;min-width:40px;height:36px;font-weight:800;cursor:pointer}
+.later .ps button.on{background:var(--yellow)}
+.later .more{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;font-size:13px;cursor:pointer}
+table.pp{border-collapse:collapse;width:calc(100% - 24px);margin:0 12px}
+table.pp td{border-bottom:1px solid var(--line);padding:7px 4px;font-size:14px;vertical-align:top}
+table.pp td:first-child{font-weight:800;white-space:nowrap;width:1%}
+table.pp em{font-style:normal;font-weight:900;margin-right:2px}
+.prow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.prow span{flex:1;font-weight:700;font-size:14px}
+.prow button{min-width:72px;height:38px;border:0;border-radius:6px;background:var(--sky);font-weight:900;cursor:pointer}
+.prow button.欠{background:var(--blue);color:#fff}.prow button.遅{background:var(--yellow)}.prow button.早{background:#fff;box-shadow:inset 0 0 0 3px var(--ink)}.prow button.公,.prow button.停,.prow button.忌{background:var(--ink);color:#fff}.prow button.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
+.opts.p6{grid-template-columns:repeat(4,1fr)}
+.seg{display:flex;margin:12px 12px 0;border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:10px 0;font-weight:900;font-size:15px;cursor:pointer}
+.seg button.on{background:var(--ink);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 12px 0}
+.chips button{border:0;background:var(--sky);border-radius:6px;padding:8px 10px;font-weight:800;font-size:14px;cursor:pointer}
+.chips button.on{background:var(--ink);color:#fff}
+.chips button i{font-style:normal;font-size:11px;background:var(--blue);color:#fff;border-radius:9px;padding:1px 6px;margin-left:4px}
+.chips button.on i{background:#fff;color:var(--ink)}
+table.tl{border-collapse:collapse;width:calc(100% - 24px);margin:0 12px;font-size:14px}
+table.tl th{font-size:11px;font-weight:700;color:var(--mute);text-align:right;padding:4px;border-bottom:2px solid var(--ink)}
+table.tl th:first-child,table.tl td:first-child{text-align:left}
+table.tl td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-family:'Archivo','Noto Sans JP',sans-serif;font-weight:600}
+table.tl td.k{font-weight:800}
+table.tl tr.warn td{background:#E8F0FB}
+table.tl tr.warn td.left{color:var(--blue);font-weight:800}
+table.tl tr.over td{background:var(--ink);color:#fff}
+.watch{margin:0 12px;border-top:2px solid var(--ink)}
+.watch div{display:flex;gap:10px;align-items:baseline;padding:7px 2px;border-bottom:1px solid var(--line);font-weight:700;font-size:14px}
+.watch b{font:800 20px/1 'Archivo';min-width:40px}
+.watch span.l{margin-left:auto;color:var(--blue);font-weight:900}
+.watch div.over span.l{color:#fff;background:var(--ink);border-radius:4px;padding:2px 6px}
+textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:110px;padding:8px;border:2px solid var(--line);border-radius:6px}
+.sbtn{margin-top:8px;border:0;background:var(--ink);color:#fff;border-radius:6px;padding:10px 14px;font-weight:900;cursor:pointer}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<section id="tab-class">
+  <header>
+    <div class="row"><small id="when"></small><span><button class="pill" id="chgBtn" type="button">クラスを変える</button> <button class="icon" id="setBtn" type="button" aria-label="設定">設定</button></span></div>
+    <h1 id="ttl"></h1>
+  </header>
+  <div id="body"></div>
+</section>
+<section id="tab-day" hidden>
+  <header>
+    <div class="row"><div class="dnav"><button type="button" id="dPrev" aria-label="前の日">‹</button><input type="date" id="dDate" aria-label="日付"><button type="button" id="dNext" aria-label="次の日">›</button></div><button class="icon" type="button" data-set>設定</button></div>
+    <h1 id="dTtl">2Bの日</h1>
+  </header>
+  <div id="dBody"></div>
+</section>
+<section id="tab-sum" hidden>
+  <header><div class="row"><small>欠課の数（欠席・出停・忌引）</small><button class="icon" type="button" data-set>設定</button></div><h1>集計</h1></header>
+  <div class="seg" role="tablist"><button type="button" data-seg="mine">自分の授業</button><button type="button" data-seg="hr">2B（担任）</button></div>
+  <div id="sBody"></div>
+</section>
+</div>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="class" aria-selected="true">授業</button>
+  <button role="tab" data-tab="day" aria-selected="false">2Bの日</button>
+  <button role="tab" data-tab="sum" aria-selected="false">集計</button>
+</nav>
+
+<div class="sheet" id="mark" hidden><div class="panel" role="dialog" aria-labelledby="markH">
+  <h2 id="markH"></h2>
+  <div class="opts" id="markOpts"></div>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="dmark" hidden><div class="panel" role="dialog" aria-labelledby="dmH">
+  <h2 id="dmH"></h2>
+  <label class="f">一日</label><div class="opts" id="dmAll"></div>
+  <label class="f">来た限（その限は遅刻・前の限は欠課）</label><div class="opts p6" id="dmIn"></div>
+  <label class="f">帰った限（その限は早退・あとの限は欠課）</label><div class="opts p6" id="dmOut"></div>
+  <label class="f">限ごと（押すとその限だけ変わる）</label><div id="dmPer"></div>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="pick" hidden><div class="panel" role="dialog" aria-labelledby="pickH">
+  <h2 id="pickH">クラスを変える</h2>
+  <label class="f" for="pDate">日付</label><input type="date" id="pDate">
+  <label class="f">限</label><div class="opts" id="pPer"></div>
+  <label class="f">クラス</label><div class="opts" id="pCls"></div>
+  <button class="big" type="button" id="pOk" style="width:100%;margin:16px 0 0">この時間をつける</button>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="sets" hidden><div class="panel" role="dialog" aria-labelledby="setH">
+  <h2 id="setH">設定</h2>
+  <label class="f">人数（出席番号の最後）</label>
+  <table class="sz" id="szT"></table>
+  <p class="note" style="margin:8px 0">転入・転出で番号が変わったら直してください。</p>
+  <label class="f" for="fromDate">数え始め（この日からの記録を集計に入れる）</label>
+  <input type="date" id="fromDate">
+  <p class="note" style="margin:6px 0">3学期（1/8）から使う決まり。それより前は試しの記録として数えない。</p>
+  <label class="f" for="baseTxt">1・2学期の欠課（フジ子が用意した文を貼る）</label>
+  <textarea id="baseTxt" placeholder="2A: 3=2 7=5&#10;2B総探: 12=1&#10;HR原価計算: 5=3"></textarea>
+  <button class="sbtn" type="button" id="baseLoad">読み込む</button> <span id="baseMsg" class="note"></span>
+  <label class="f" for="gasUrl">記録を送る先（GASのURL）</label>
+  <input type="url" id="gasUrl" placeholder="https://script.google.com/macros/s/…/exec">
+  <p class="note" style="margin:6px 0">ここに貼ると、スマホ・iPad・PCで同じ記録になります。URLは人に教えないでください。</p>
+  <button class="sbtn" type="button" id="syncNow">今すぐ送る・取り直す</button> <span id="syncMsg" class="note"></span>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+
+<script>
+// ===== 中身（名前は書かない。出席番号だけ） =====
+// 自分の授業（クラス → 科目・単位数・人数）。人数＝出欠・平常点ブックの番号の数（2026-10時点）
+const CLASSES = {
+  '2A': { subj: '科人', name: '科学と人間生活', unit: 2, n: 36 },
+  '2B': { subj: '科人', name: '科学と人間生活', unit: 2, n: 36 },
+  '2C': { subj: '科人', name: '科学と人間生活', unit: 2, n: 36 },
+  '2D': { subj: '科人', name: '科学と人間生活', unit: 2, n: 40 },
+  '2B総探': { subj: '総探', name: '総合的な探究の時間', unit: 1, n: 36, label: '2B' },
+  '3C': { subj: '総実', name: '総合実践', unit: 3, n: 30 },
+};
+// いつもの時間割（月〜金・限 → クラス）。授業カレンダーが読めないときに使う
+const MINE = [
+  { 2: '3C', 4: '2C', 6: '2D' },
+  { 1: '2A', 2: '2B' },
+  { 4: '2B', 6: '3C' },
+  { 3: '2A', 5: '2B総探' },
+  { 1: '2D', 2: '2C', 4: '3C' },
+];
+// 日課（限 → [開始, 終了]）
+const PLANS = {
+  normal: { 1: ['9:00', '9:50'], 2: ['10:00', '10:50'], 3: ['11:00', '11:50'], 4: ['12:00', '12:50'], 5: ['13:35', '14:25'], 6: ['14:35', '15:25'] },
+  jokan: { 1: ['9:15', '10:05'], 2: ['10:15', '11:05'], 3: ['11:15', '12:05'], 4: ['12:50', '13:40'], 5: ['13:50', '14:40'], 6: ['14:50', '15:40'] },
+  s45: { 1: ['8:50', '9:35'], 2: ['9:45', '10:30'], 3: ['10:40', '11:25'], 4: ['11:35', '12:20'], 5: ['13:05', '13:50'], 6: ['14:00', '14:45'] },
+  s45m: { 1: ['9:00', '9:45'], 2: ['9:55', '10:40'], 3: ['10:50', '11:35'], 4: ['11:45', '12:30'], 5: ['13:15', '14:00'], 6: ['14:10', '14:55'] },
+  s40: { 1: ['9:00', '9:40'], 2: ['9:50', '10:30'], 3: ['10:40', '11:20'], 4: ['11:30', '12:10'], 5: ['12:55', '13:35'], 6: ['13:45', '14:25'], 7: ['14:35', '15:25'] },
+  exam: { 1: ['9:00', '9:50'], 2: ['10:05', '10:55'], 3: ['11:10', '12:00'] },
+  ret: { 1: ['8:50', '9:20'], 2: ['9:30', '10:00'], 3: ['10:10', '10:40'], 4: ['10:50', '11:20'], 5: ['11:30', '12:00'] },
+};
+const CODES = ['欠', '遅', '早', '公', '停', '忌'];
+const CODE_NAME = { 欠: '欠席', 遅: '遅刻', 早: '早退', 公: '公欠', 停: '出停', 忌: '忌引' };
+const COUNTS = ['欠', '停', '忌'];   // 欠課に数える（出欠・平常点ブックと同じ）
+
+// ===== 保存（この端末の中。失敗しても動く） =====
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+// recs[`${日付}|${限}|${クラス}`] = { at: 最後に触った時刻, m: { 番号: 区分 } }
+let recs = store.get('att-recs', {});
+let sizes = Object.assign(Object.fromEntries(Object.entries(CLASSES).map(([k, v]) => [k, v.n])), store.get('att-sizes', {}));
+const saveRecs = () => store.set('att-recs', recs);
+
+// ===== 日付・時刻 =====
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const jpDate = (key) => { const d = new Date(key + 'T00:00'); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
+// 時間割アプリ（同じサイト）が控えた日課と授業カレンダーを借りる。無ければ平常・いつもの時間割
+const planOf = (key) => store.get('tt-plan-' + key, 'normal');
+const cal = () => store.get('att-cal', null) || store.get('tt-cal', null);
+
+// その日の自分の授業 [{p, cls}]（授業カレンダーにその日の予定があればそれ、無ければいつもの時間割）
+function lessonsOf(key) {
+  const plan = PLANS[planOf(key)] || PLANS.normal;
+  const c = cal();
+  const evs = c && c.events ? c.events.filter((e) => e.s.slice(0, 10) === key && !e.off) : [];
+  if (evs.length) {
+    const out = [];
+    for (const e of evs) {
+      const m = e.t.match(/(2[A-D]|3C)\s*(科人|総探|総実)/); if (!m) continue;
+      const cls = m[2] === '総探' ? m[1] + '総探' : m[1];
+      if (!CLASSES[cls]) continue;
+      const st = toMin(e.s.slice(11, 16)); let p = 0;
+      for (const k in plan) if (Math.abs(toMin(plan[k][0]) - st) <= 10) p = Number(k);
+      if (p) out.push({ p, cls });
+    }
+    if (out.length) return out.sort((a, b) => a.p - b.p);
+  }
+  const dow = new Date(key + 'T00:00').getDay() - 1;
+  return Object.entries(MINE[dow] || {}).filter(([p]) => plan[p]).map(([p, cls]) => ({ p: Number(p), cls }));
+}
+// 今つける授業：今の限（終わって15分まで）→ 次の限 → その日の最後の限
+function autoPick() {
+  const now = new Date(), key = ymd(now), plan = PLANS[planOf(key)] || PLANS.normal;
+  const ls = lessonsOf(key); if (!ls.length) return null;
+  const nm = now.getHours() * 60 + now.getMinutes();
+  const cur = ls.find((l) => nm >= toMin(plan[l.p][0]) - 10 && nm <= toMin(plan[l.p][1]) + 15);
+  const next = ls.find((l) => toMin(plan[l.p][0]) > nm);
+  return Object.assign({ date: key }, cur || next || ls[ls.length - 1]);
+}
+
+// ===== 欠課の数（この端末の記録から。1・2学期の分は次の段で足す） =====
+function absences(cls) {   // 1・2学期の分＋数え始めからの記録（2Bの授業は2Bの日の分も）
+  const t = tallyMine(cls), o = {};
+  for (const no in t) o[no] = t[no].all;
+  return o;
+}
+const limitOf = (cls) => Math.floor(CLASSES[cls].unit * 35 / 3) + 1;   // この回数目で未履修（1単位＝35回の1/3を超えたら）
+
+// ===== 画面：授業 =====
+let cur = null, picked = false;   // { date, p, cls }・picked＝「クラスを変える」で選んだ
+const $ = (s) => document.querySelector(s);
+const keyOf = (c) => `${c.date}|${c.p}|${c.cls}`;
+function renderClass() {
+  if (!cur) {
+    $('#when').textContent = jpDate(ymd(new Date()));
+    $('#ttl').textContent = '今日は授業がありません';
+    $('#body').innerHTML = '<p class="empty">ほかの日・ほかのクラスをつけるときは「クラスを変える」から選んでください。</p>';
+    return;
+  }
+  const C = CLASSES[cur.cls], r = recs[keyOf(cur)] || { m: {} }, ab = absences(cur.cls), lim = limitOf(cur.cls);
+  $('#when').textContent = `${jpDate(cur.date)} ${cur.p}限`;
+  $('#ttl').innerHTML = `<span class="num">${C.label || cur.cls}</span> ${C.name}`;
+  let tiles = '';
+  for (let i = 1; i <= sizes[cur.cls]; i++) {
+    const code = r.m[i] || '', left = lim - (ab[i] || 0);
+    const warn = left <= 0 ? '<b class="over">未履修</b>' : left <= warnAt(C.unit) ? `<b>あと${left}回</b>` : '';
+    tiles += `<button class="c ${code}" type="button" data-no="${i}" aria-label="${i}番 ${code ? CODE_NAME[code] : '出席'}">${i}${code ? `<s>${code}</s>` : ''}${warn}</button>`;
+  }
+  const cnt = {}; Object.values(r.m).forEach((v) => cnt[v] = (cnt[v] || 0) + 1);
+  const sum = CODES.filter((k) => cnt[k]).map((k) => `<span>${CODE_NAME[k]} ${cnt[k]}</span>`).join('');
+  const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
+  $('#body').innerHTML = `<div class="g" id="grid">${tiles}</div><div class="sum">${sum}</div>` +
+    (r.at ? '' : '<button class="big" type="button" id="allOk">全員出席で記録する</button>') +
+    `<p class="note">押していない番号は出席。1回で欠席・2回で遅刻・3回で元に戻る。長押しでほかの区分。${done}${sendNote()}</p>`;
+}
+function setMark(no, code) {
+  const k = keyOf(cur), r = recs[k] || (recs[k] = { m: {} });
+  if (code) r.m[no] = code; else delete r.m[no];
+  r.at = Date.now(); saveRecs(); dirty('r:' + k); renderClass();
+}
+// 押す：空→欠→遅→空／長押し：一覧
+let lp = null, lpFired = false;
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.g .c'); if (!b) return;
+  lpFired = false; clearTimeout(lp);
+  lp = setTimeout(() => { lpFired = true; (b.closest('#dgrid') ? openDay : openMark)(Number(b.dataset.no)); }, 500);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, () => clearTimeout(lp)));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('.g .c')) e.preventDefault(); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#grid .c');
+  if (b) {
+    if (lpFired) { lpFired = false; return; }
+    const no = Number(b.dataset.no), now = (recs[keyOf(cur)] || { m: {} }).m[no] || '';
+    setMark(no, now === '' ? '欠' : now === '欠' ? '遅' : '');
+    return;
+  }
+  const d = e.target.closest('#dgrid .c');
+  if (d) {
+    if (lpFired) { lpFired = false; return; }
+    const no = Number(d.dataset.no), st = dayRec().m[no] || {};
+    if (st.in || st.out || st.fix || ['公', '停', '忌', '遅'].includes(st.s)) { openDay(no); return; }   // あとから足した分は消さない
+    setDay(no, { s: !st.s ? '欠' : st.s === '欠' ? '未' : '' });
+    return;
+  }
+  if (e.target.id === 'dAllOk') { dayRec(true).at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay(); return; }
+  const q = e.target.closest('[data-in]');
+  if (q) { const no = Number(q.dataset.no), p = Number(q.dataset.in); setDay(no, { s: '遅', in: p }); return; }
+  const mo = e.target.closest('[data-more]'); if (mo) { openDay(Number(mo.dataset.more)); return; }
+  if (e.target.id === 'allOk') { const k = keyOf(cur); recs[k] = recs[k] || { m: {} }; recs[k].at = Date.now(); saveRecs(); dirty('r:' + k); renderClass(); }
+});
+
+// ===== 小窓（区分の一覧・クラスを変える・設定）。開くたびに履歴を積む＝「戻る」で閉じる =====
+function openSheet(id) { $('#' + id).hidden = false; history.pushState({ tab: tab, sheet: id }, ''); }
+function closeSheets(fromHistory) {
+  const open = [...document.querySelectorAll('.sheet')].some((s) => !s.hidden);
+  document.querySelectorAll('.sheet').forEach((s) => s.hidden = true);
+  if (open && !fromHistory && (history.state || {}).sheet) history.back();
+}
+document.querySelectorAll('.sheet').forEach((s) => s.addEventListener('click', (e) => { if (e.target === s || e.target.closest('[data-close]')) closeSheets(); }));
+function openMark(no) {
+  const now = (recs[keyOf(cur)] || { m: {} }).m[no] || '';
+  $('#markH').textContent = `${no}番`;
+  $('#markOpts').innerHTML = CODES.map((k) => `<button type="button" class="${k}k${now === k ? ' on' : ''}" data-code="${k}">${CODE_NAME[k]}</button>`).join('') +
+    `<button type="button" data-code="">取り消し</button>`;
+  $('#markOpts').onclick = (e) => { const b = e.target.closest('[data-code]'); if (!b) return; setMark(no, b.dataset.code); closeSheets(); };
+  openSheet('mark');
+}
+let pick = {};
+function openPick() {
+  pick = Object.assign({}, cur || { date: ymd(new Date()), p: 1, cls: '2A' });
+  $('#pDate').value = pick.date;
+  const drawP = () => { $('#pPer').innerHTML = [1, 2, 3, 4, 5, 6, 7].map((p) => `<button type="button" data-p="${p}" class="${pick.p === p ? 'on' : ''}">${p}限</button>`).join(''); };
+  const drawC = () => {
+    const ls = lessonsOf(pick.date);
+    $('#pCls').innerHTML = Object.keys(CLASSES).map((c) => `<button type="button" data-c="${c}" class="${pick.cls === c ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${ls.some((l) => l.cls === c && l.p === pick.p) ? ' ●' : ''}</button>`).join('');
+  };
+  drawP(); drawC();
+  $('#pDate').onchange = () => { pick.date = $('#pDate').value || pick.date; const l = lessonsOf(pick.date); if (l.length) { pick.p = l[0].p; pick.cls = l[0].cls; } drawP(); drawC(); };
+  $('#pPer').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; pick.p = Number(b.dataset.p); const l = lessonsOf(pick.date).find((x) => x.p === pick.p); if (l) pick.cls = l.cls; drawP(); drawC(); };
+  $('#pCls').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; pick.cls = b.dataset.c; drawC(); };
+  $('#pOk').onclick = () => { cur = Object.assign({}, pick); picked = true; closeSheets(); renderClass(); };
+  openSheet('pick');
+}
+$('#chgBtn').onclick = openPick;
+function openSets() {
+  $('#szT').innerHTML = Object.keys(CLASSES).map((c) => `<tr><td>${CLASSES[c].label || c} ${CLASSES[c].subj}</td><td><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td></tr>`).join('');
+  $('#szT').onchange = (e) => { const c = e.target.dataset.sz; const v = Number(e.target.value); if (c && v >= 1 && v <= 45) { sizes[c] = v; store.set('att-sizes', sizes); renderClass(); } };
+  $('#fromDate').value = from;
+  $('#fromDate').onchange = () => { if ($('#fromDate').value) { from = $('#fromDate').value; store.set('att-from', from); renderSum(); } };
+  $('#baseTxt').value = baseToText();
+  $('#baseMsg').textContent = '';
+  $('#baseLoad').onclick = () => { const r = parseBase($('#baseTxt').value); if (r.err) { $('#baseMsg').textContent = r.err; return; }
+    base = r.base; store.set('att-base', base); dirty('b'); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderSum(); };
+  $('#gasUrl').value = gas;
+  $('#gasUrl').onchange = () => { const v = $('#gasUrl').value.trim();
+    if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) { $('#syncMsg').textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼ってください。'; return; }
+    gas = v; store.set('att-gas', gas); sync(); };
+  $('#syncNow').onclick = () => sync();
+  syncStatus();
+  openSheet('sets');
+}
+document.querySelectorAll('#setBtn,[data-set]').forEach((b) => b.onclick = openSets);
+
+// ===== 画面：2Bの日（E1＝朝に欠席・まだ来ていない → あとから来た限・帰った限。G1＝来る前・帰ったあとの限は欠課） =====
+// 2Bのいつもの時間割（月〜金・1〜6限）。3学期（1/8〜）は差し替える
+const CLS = [
+  ['財Ⅰ・マAB', '文学国', '英語ｺﾐ', '原価計算', '家庭総', '地理総'],
+  ['ソフト活用', '科人', '数学Ａ', '財Ⅰ・ビマ', '体育', '原価計算'],
+  ['原価計算', '保健', '財Ⅰ・マAB', '科人', '英語ｺﾐ', '文学国'],
+  ['地理総', 'ソフト活用', '数学Ａ', '原価計算', '総探', 'LHR'],
+  ['体育', '英語ｺﾐ', '家庭総', '財Ⅰ・ビマ', 'ソフト活用', '文学国'],
+];
+const WHOLE = ['欠', '公', '停', '忌'];
+const DCODE_NAME = Object.assign({ 未: 'まだ' }, CODE_NAME);
+// days[日付] = { at, m: { 番号: { s: 欠|未|遅|公|停|忌|'', in: 来た限, out: 帰った限, fix: { 限: 区分 } } } }
+let days = store.get('att-days', {});
+const saveDays = () => store.set('att-days', days);
+let dkey = ymd(new Date());
+const dayRec = (make) => days[dkey] || (make ? (days[dkey] = { m: {} }) : { m: {} });
+function dayPeriods(key) {
+  const dow = new Date(key + 'T00:00').getDay() - 1, plan = PLANS[planOf(key)] || PLANS.normal;
+  return (CLS[dow] || []).map((s, i) => ({ p: i + 1, s })).filter((x) => plan[x.p]);
+}
+// 1人の一日 → 限ごとの区分（''＝出席）
+function perCodes(st, ps) {
+  const o = {};
+  for (const { p } of ps) {
+    let c = '';
+    if (WHOLE.includes(st.s)) c = st.s;
+    else if (st.s === '未') c = '未';
+    else if (st.s === '遅' && st.in) c = p < st.in ? '欠' : p === st.in ? '遅' : '';
+    if (st.out && !WHOLE.includes(st.s) && st.s !== '未') { if (p === st.out) c = '早'; else if (p > st.out) c = '欠'; }
+    if (st.fix && st.fix[p] !== undefined) c = st.fix[p];
+    o[p] = c;
+  }
+  return o;
+}
+function setDay(no, patch, replace) {
+  const r = dayRec(true), st = replace ? {} : Object.assign({}, r.m[no] || {});
+  Object.assign(st, patch);
+  if (!st.s) { delete st.in; }
+  if (WHOLE.includes(st.s) || st.s === '未') { delete st.in; delete st.out; }
+  for (const k of Object.keys(st)) if (st[k] === undefined || st[k] === null || st[k] === '') delete st[k];
+  if (st.fix && !Object.keys(st.fix).length) delete st.fix;
+  if (Object.keys(st).length) r.m[no] = st; else delete r.m[no];
+  r.at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay();
+  if (!$('#dmark').hidden) fillDay(no);
+}
+function tileOf(st) {
+  if (!st || (!st.s && !st.out && !st.fix)) return { cls: '', tag: '' };
+  if (WHOLE.includes(st.s)) return { cls: st.s, tag: st.s };
+  if (st.s === '未') return { cls: '未', tag: 'まだ' };
+  if (st.s === '遅' && st.out) return { cls: '遅早', tag: `${st.in}〜${st.out}限` };
+  if (st.s === '遅') return { cls: '遅', tag: `${st.in}限〜` };
+  if (st.out) return { cls: '早', tag: `〜${st.out}限` };
+  return { cls: '早', tag: '限ごと' };
+}
+function renderDay() {
+  $('#dDate').value = dkey;
+  const ps = dayPeriods(dkey), r = dayRec(), n = sizes['2B'];
+  $('#dTtl').textContent = `2B ${jpDate(dkey)}`;
+  if (!ps.length) { $('#dBody').innerHTML = '<p class="empty">この日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>'; return; }
+  const plan = PLANS[planOf(dkey)] || PLANS.normal, now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  const isToday = dkey === ymd(now);
+  const tt = ps.map(({ p, s }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}</div>`).join('');
+  let tiles = '';
+  for (let i = 1; i <= n; i++) {
+    const t = tileOf(r.m[i]);
+    tiles += `<button class="c ${t.cls}" type="button" data-no="${i}" aria-label="${i}番 ${t.tag || '出席'}">${i}${t.tag ? `<s>${t.tag}</s>` : ''}</button>`;
+  }
+  // あとで足す：まだ来ていない人（来た限をその場で押せる）・遅刻・早退の人
+  const nos = Object.keys(r.m).map(Number).sort((a, b) => a - b);
+  const later = nos.filter((no) => ['未', '遅'].includes(r.m[no].s) || r.m[no].out || r.m[no].fix).map((no) => {
+    const st = r.m[no], t = tileOf(st);
+    const btns = (st.s === '未' || st.s === '遅') ? `<span class="ps">${ps.map(({ p }) => `<button type="button" data-no="${no}" data-in="${p}" class="${st.in === p ? 'on' : ''}" aria-label="${p}限に来た">${p}</button>`).join('')}</span>` : '';
+    return `<div class="it"><span class="no">${no}</span><span class="st">${st.s === '未' ? 'まだ・来た限→' : [st.in ? `遅刻${st.in}限` : '', st.out ? `早退${st.out}限` : '', st.fix ? '限ごとに直した' : ''].filter(Boolean).join('・')}</span>${btns}<button class="more" type="button" data-more="${no}">くわしく</button></div>`;
+  }).join('');
+  // 限ごとのまとめ（出席簿と照らす用）
+  const per = {}; ps.forEach(({ p }) => per[p] = {});
+  for (const no of nos) { const pc = perCodes(r.m[no], ps); for (const p in pc) if (pc[p]) (per[p][pc[p]] = per[p][pc[p]] || []).push(no); }
+  const order = ['欠', '未', '遅', '早', '公', '停', '忌'];
+  const rows = ps.map(({ p, s }) => `<tr><td>${p}限 ${s}</td><td>${order.filter((k) => per[p][k]).map((k) => `<em>${DCODE_NAME[k]}</em>${per[p][k].join('・')}`).join('　') || '全員'}</td></tr>`).join('');
+  const cnt = {}; nos.forEach((no) => { const k = r.m[no].s || (r.m[no].out ? '早' : ''); if (k) cnt[k] = (cnt[k] || 0) + 1; if (r.m[no].s === '遅' && r.m[no].out) cnt['早'] = (cnt['早'] || 0) + 1; });
+  const sum = order.filter((k) => cnt[k]).map((k) => `<span>${k === '未' ? 'まだ来ていない' : CODE_NAME[k]} ${cnt[k]}</span>`).join('');
+  const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
+  $('#dBody').innerHTML = `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
+    (r.at ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
+    `<p class="note">朝は1回で欠席・2回で「まだ来ていない」・3回で元に戻る。来た限は下の数字を押す。早退・公欠などは長押し。${done}${sendNote()}</p>` +
+    (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
+    `<h3>限ごと</h3><table class="pp">${rows}</table>`;
+}
+let dno = 0;
+function fillDay(no) {
+  dno = no;
+  const ps = dayPeriods(dkey), st = dayRec().m[no] || {}, pc = perCodes(st, ps);
+  $('#dmH').textContent = `${no}番　${jpDate(dkey)}`;
+  $('#dmAll').innerHTML = ['欠', '公', '停', '忌', '未'].map((k) => `<button type="button" class="${k === '未' ? '' : k + 'k'}${st.s === k ? ' on' : ''}" data-all="${k}"${k === '未' ? ' style="font-size:14px;white-space:nowrap"' : ''}>${k === '未' ? 'まだ来ていない' : CODE_NAME[k]}</button>`).join('') +
+    `<button type="button" data-all="">取り消し</button>`;
+  $('#dmIn').innerHTML = ps.map(({ p }) => `<button type="button" class="${st.in === p ? 'on' : ''}" data-pin="${p}">${p}限</button>`).join('') + `<button type="button" data-pin="0">なし</button>`;
+  $('#dmOut').innerHTML = ps.map(({ p }) => `<button type="button" class="${st.out === p ? 'on' : ''}" data-pout="${p}">${p}限</button>`).join('') + `<button type="button" data-pout="0">なし</button>`;
+  $('#dmPer').innerHTML = ps.map(({ p, s }) => `<div class="prow"><span>${p}限 ${s}</span><button type="button" class="${pc[p]}" data-per="${p}">${pc[p] ? DCODE_NAME[pc[p]] : '出席'}</button></div>`).join('');
+}
+function openDay(no) {
+  fillDay(no);
+  $('#dmAll').onclick = (e) => { const b = e.target.closest('[data-all]'); if (b) setDay(dno, { s: b.dataset.all }, true); };
+  $('#dmIn').onclick = (e) => { const b = e.target.closest('[data-pin]'); if (!b) return; const p = Number(b.dataset.pin); const st = dayRec().m[dno] || {};
+    if (p) setDay(dno, { s: '遅', in: p, fix: undefined }); else setDay(dno, { s: st.s === '遅' ? '' : st.s, in: undefined }); };
+  $('#dmOut').onclick = (e) => { const b = e.target.closest('[data-pout]'); if (!b) return; const p = Number(b.dataset.pout); const st = dayRec().m[dno] || {};
+    setDay(dno, { s: WHOLE.includes(st.s) || st.s === '未' ? '' : st.s, out: p || undefined, fix: undefined }); };
+  $('#dmPer').onclick = (e) => { const b = e.target.closest('[data-per]'); if (!b) return;
+    const p = Number(b.dataset.per), st = dayRec().m[dno] || {}, now = perCodes(st, dayPeriods(dkey))[p] || '';
+    const cyc = ['', '欠', '遅', '早', '公', '停', '忌'], next = cyc[(cyc.indexOf(now) + 1) % cyc.length];
+    const fix = Object.assign({}, st.fix || {}); fix[p] = next;
+    const base = perCodes(Object.assign({}, st, { fix: undefined }), dayPeriods(dkey))[p] || '';
+    if (next === base) delete fix[p];
+    setDay(dno, { fix }); };
+  openSheet('dmark');
+}
+const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); d.setDate(d.getDate() + n); dkey = ymd(d); renderDay(); };
+$('#dPrev').onclick = () => moveDay(-1);
+$('#dNext').onclick = () => moveDay(1);
+$('#dDate').onchange = () => { if ($('#dDate').value) { dkey = $('#dDate').value; renderDay(); } };
+
+// ===== 画面：集計（1・2学期の分＋数え始めからの記録。2Bの科人・総探は①授業の記録を優先し、無い時間だけ2Bの日から） =====
+// 2Bの科目（時間割の枠 → 単位）。財Ⅰは「財Ⅰ・マAB」「財Ⅰ・ビマ」の2枠で4単位（財Ⅰの人は2枠の合計で見る）
+const HR = {
+  '財Ⅰ・マAB': 2, '財Ⅰ・ビマ': 2, '文学国': 3, '英語ｺﾐ': 3, '原価計算': 4, '家庭総': 2, '地理総': 2,
+  'ソフト活用': 3, '科人': 2, '数学Ａ': 2, '体育': 2, '保健': 1, '総探': 1,
+};
+const HR_SUM = { '財Ⅰ（2枠の計）': { unit: 4, of: ['財Ⅰ・マAB', '財Ⅰ・ビマ'] } };
+const HR_MINE = { 科人: '2B', 総探: '2B総探' };   // ①授業でつけているもの
+let base = store.get('att-base', {});            // base['2A'|'2B総探'|'HR原価計算'][番号] = 回数
+let from = store.get('att-from', '2027-01-08');
+const lim = (unit) => Math.floor(unit * 35 / 3) + 1;   // この回数で未履修
+// 気をつける人＝1単位はあと5回・2単位はあと10回・3〜4単位はあと15回以内（2026-12-03 本人指示）
+function warnAt(unit) { return unit === 1 ? 5 : unit === 2 ? 10 : 15; }
+function blank() { return { b: 0, n: 0, all: 0, 遅: 0, 早: 0 }; }
+function add(t, no, f, v) { (t[no] = t[no] || blank())[f] += v; }
+function finish(t, b) { for (const no in b || {}) add(t, no, 'b', b[no]); for (const no in t) t[no].all = t[no].b + t[no].n; return t; }
+function tallyMine(cls) {
+  const t = {};
+  for (const [k, r] of Object.entries(recs)) {
+    const [d, , c] = k.split('|'); if (c !== cls || d < from) continue;
+    for (const [no, code] of Object.entries(r.m)) { if (COUNTS.includes(code)) add(t, no, 'n', 1); if (code === '遅' || code === '早') add(t, no, code, 1); }
+  }
+  const subj = Object.keys(HR_MINE).find((s) => HR_MINE[s] === cls);
+  if (subj) dayTally(subj, t, (d, p) => !recs[`${d}|${p}|${cls}`]);
+  return finish(t, base[cls]);
+}
+function dayTally(subj, t, ok) {
+  for (const [d, r] of Object.entries(days)) {
+    if (d < from) continue;
+    const ps = dayPeriods(d).filter((x) => x.s === subj && ok(d, x.p)); if (!ps.length) continue;
+    for (const [no, st] of Object.entries(r.m)) {
+      const pc = perCodes(st, ps);
+      for (const { p } of ps) { const c = pc[p]; if (COUNTS.includes(c) || c === '未') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); }
+    }
+  }
+  return t;
+}
+function tallyHR(subj) {
+  if (HR_MINE[subj]) return tallyMine(HR_MINE[subj]);
+  if (HR_SUM[subj]) { const t = {}; for (const s of HR_SUM[subj].of) { const u = tallyHR(s); for (const no in u) for (const f of ['b', 'n', '遅', '早']) add(t, no, f, u[no][f]); } return finish(t); }
+  return finish(dayTally(subj, {}, () => true), base['HR' + subj]);
+}
+// まだ「まだ来ていない」のまま残っている日（欠課に数えている）
+function pendingDays() { return Object.entries(days).filter(([d, r]) => d >= from && Object.values(r.m).some((st) => st.s === '未')).map(([d]) => d).sort(); }
+let seg = 'mine', sMine = '2A', sHR = null;
+function rowsOf(t, n, unit) {
+  const L = lim(unit); let h = '';
+  for (let i = 1; i <= n; i++) {
+    const x = t[i] || blank(), left = L - x.all, c = left <= 0 ? 'over' : left <= warnAt(unit) ? 'warn' : '';
+    h += `<tr class="${c}"><td class="k">${i}</td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
+  }
+  return `<table class="tl"><tr><th>番号</th><th>1・2学期</th><th>3学期</th><th>計</th><th>あと</th><th>遅刻</th><th>早退</th></tr>${h}</table>`;
+}
+function watchOf(list) {   // [{no, label, all, left}]
+  if (!list.length) return '<p class="note">気をつける人はいません。</p>';
+  return '<div class="watch">' + list.sort((a, b) => a.left - b.left || a.no - b.no).map((w) =>
+    `<div class="${w.left <= 0 ? 'over' : ''}"><b>${w.no}</b>${w.label}　計${w.all}<span class="l">${w.left <= 0 ? '未履修' : 'あと' + w.left}</span></div>`).join('') + '</div>';
+}
+function renderSum() {
+  document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
+  const pend = pendingDays();
+  const pendNote = pend.length ? `<p class="note">「まだ来ていない」のまま残っている日があります（欠課に数えています）：${pend.map((d) => jpDate(d)).join('、')}。2Bの日で来た限か欠席に直してください。</p>` : '';
+  const head = `<p class="note">${jpDate(from)}からの記録と、1・2学期の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
+  if (seg === 'mine') {
+    const all = Object.keys(CLASSES), warn = {}, list = [];
+    for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(CLASSES[c].unit) && Number(no) <= sizes[c]) { warn[c]++; if (c === sMine) list.push({ no: Number(no), label: '', all: t[no].all, left }); } } }
+    const C = CLASSES[sMine];
+    $('#sBody').innerHTML = `<div class="chips">${all.map((c) => `<button type="button" data-sm="${c}" class="${c === sMine ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${warn[c] ? `<i>${warn[c]}</i>` : ''}</button>`).join('')}</div>` +
+      head + `<p class="note">${C.name}：${C.unit}単位＝${C.unit * 35}回・${lim(C.unit)}回目で未履修。あと${warnAt(C.unit)}回から気をつける人に出す。</p>` + pendNote +
+      `<h3>気をつける人（あと${warnAt(C.unit)}回以内）</h3>${watchOf(list)}<h3>全員</h3>${rowsOf(tallyMine(sMine), sizes[sMine], C.unit)}`;
+  } else {
+    const subs = Object.keys(HR).concat(Object.keys(HR_SUM)), list = [], warn = {};
+    const unitOf = (s) => HR[s] || HR_SUM[s].unit;
+    for (const s of subs) { const t = tallyHR(s), L = lim(unitOf(s)); warn[s] = 0;
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B']) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
+    $('#sBody').innerHTML = head + pendNote + `<h3>気をつける人（全科目・1単位はあと5回・2単位は10回・3〜4単位は15回以内）</h3>${watchOf(list)}` +
+      `<h3>科目ごと</h3><div class="chips">${subs.map((s) => `<button type="button" data-sh="${s}" class="${s === sHR ? 'on' : ''}">${s}${warn[s] ? `<i>${warn[s]}</i>` : ''}</button>`).join('')}</div>` +
+      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : ''}${HR_MINE[sHR] ? '①授業の記録があればそれ、無い時間は2Bの日から。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
+  }
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-seg]'); if (a) { seg = a.dataset.seg; renderSum(); return; }
+  const b = e.target.closest('[data-sm]'); if (b) { sMine = b.dataset.sm; renderSum(); return; }
+  const c = e.target.closest('[data-sh]'); if (c) { sHR = sHR === c.dataset.sh ? null : c.dataset.sh; renderSum(); }
+});
+// 1・2学期の分：「キー: 番号=回数 …」を1行ずつ（キー＝2A〜2D・2B総探・3C・HR＋2Bの科目名）
+function parseBase(txt) {
+  const out = {}; let n = 0;
+  for (const raw of txt.split('\n')) {
+    const line = raw.trim(); if (!line) continue;
+    const m = line.match(/^([^:：]+)[:：](.*)$/); if (!m) return { err: `読めない行：${line}` };
+    const k = m[1].trim();
+    if (k.startsWith('HR') && HR_MINE[k.slice(2)]) return { err: `${k}は「${HR_MINE[k.slice(2)]}」で書いてください（自分の授業と同じ数）` };
+    if (!CLASSES[k] && !(k.startsWith('HR') && HR[k.slice(2)])) return { err: `知らない名前：${k}` };
+    out[k] = {};
+    for (const pr of m[2].trim().split(/\s+/).filter(Boolean)) {
+      const q = pr.match(/^(\d+)=(\d+)$/); if (!q) return { err: `読めない所：${pr}（番号=回数）` };
+      out[k][q[1]] = Number(q[2]); n++;
+    }
+  }
+  return { base: out, n };
+}
+const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => `${no}=${c}`).join(' ')}`).join('\n');
+
+// ===== 送る・取り直す（GAS＝スプレッドシートと授業カレンダー。送るのは番号と区分だけ） =====
+let gas = store.get('att-gas', '');
+let queue = store.get('att-queue', {});   // 送れていない記録 { 'r:日付|限|クラス' | 'd:日付' | 'b': 印 }
+let syncAt = store.get('att-sync', 0), syncErr = '', syncing = false, pushT = null;
+function dirty(k) { queue[k] = Date.now(); store.set('att-queue', queue); clearTimeout(pushT); pushT = setTimeout(sync, 1200); }
+const unsent = () => Object.keys(queue).length;
+function sendNote() {
+  if (!gas) return '<br>記録はこの端末の中だけです（設定で送る先を貼ると、スマホ・iPad・PCで同じ記録になります）。';
+  return unsent() ? `<br><b>送れていない記録が${unsent()}件</b>あります。電波が戻ると送ります。` : '';
+}
+function syncStatus() {
+  const m = $('#syncMsg'); if (!m) return;
+  m.textContent = !gas ? '' : syncing ? 'やりとりしています…' :
+    (syncErr ? `うまくいきませんでした（${syncErr}）。` : '') + (syncAt ? `最後に取り直した時刻 ${new Date(syncAt).getMonth() + 1}/${new Date(syncAt).getDate()} ${new Date(syncAt).getHours()}:${pad(new Date(syncAt).getMinutes())}。` : '') + `送れていない記録 ${unsent()}件。`;
+}
+function itemOf(k) {
+  if (k === 'b') return { t: 'base', v: base };
+  const id = k.slice(2);
+  return k[0] === 'r' ? { t: 'rec', k: id, v: recs[id] || { at: Date.now(), m: {} } } : { t: 'day', k: id, v: days[id] || { at: Date.now(), m: {} } };
+}
+async function sync() {
+  if (!gas || syncing) { syncStatus(); return; }
+  syncing = true; syncErr = ''; syncStatus();
+  try {
+    const sent = Object.assign({}, queue), keys = Object.keys(sent);
+    if (keys.length) {
+      const r = await fetch(gas, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ items: keys.map(itemOf) }) });
+      const j = await r.json(); if (!j.ok) throw new Error(j.error || '送れませんでした');
+      for (const k of keys) if (queue[k] === sent[k]) delete queue[k];   // 送っている間に変えた分は残す
+      store.set('att-queue', queue);
+    }
+    const r = await fetch(gas, { cache: 'no-store' });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error || '取り直せませんでした');
+    if (j.events) store.set('att-cal', { events: j.events, at: Date.now() });
+    for (const [k, v] of Object.entries(j.recs || {})) if (!queue['r:' + k] && (!recs[k] || (v.at || 0) > (recs[k].at || 0))) recs[k] = v;
+    for (const [k, v] of Object.entries(j.days || {})) if (!queue['d:' + k] && (!days[k] || (v.at || 0) > (days[k].at || 0))) days[k] = v;
+    if (!queue.b && j.base && Object.keys(j.base).length) { base = j.base; store.set('att-base', base); }
+    saveRecs(); saveDays();
+    syncAt = Date.now(); store.set('att-sync', syncAt);
+  } catch (e) { syncErr = navigator.onLine === false ? '電波がありません' : (e.message || 'つながりません'); }
+  syncing = false; syncStatus();
+  if (!picked) cur = autoPick();   // 自分で選んでいなければ、取り直したカレンダーで選び直す
+  renderClass(); renderDay(); renderSum();
+}
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+
+// ===== タブ（切り替えるたびに履歴を積む＝「戻る」で前のタブ） =====
+let tab = 'class';
+function show(t, fromHistory) {
+  tab = t;
+  if (t === 'sum') renderSum(); if (t === 'day') renderDay(); if (t === 'class') renderClass();
+  document.querySelectorAll('section[id^=tab-]').forEach((s) => s.hidden = s.id !== 'tab-' + t);
+  document.querySelectorAll('nav.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  if (!fromHistory && (history.state || {}).tab !== t) history.pushState({ tab: t }, '');
+  scrollTo(0, 0);
+}
+document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); show(b.dataset.tab); });
+history.replaceState({ tab: 'class' }, '');
+addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } show(s.tab || 'class', true); });
+
+// ===== 引っぱって更新（ひな形＝wiki/dev/アプリの仕上げ_引っぱって更新_ptr.js） =====
+function pullToRefresh(onRefresh) {
+  const TH = 80, bar = document.createElement('div');
+  bar.setAttribute('aria-hidden', 'true');
+  bar.style.cssText = 'position:fixed;left:50%;top:0;z-index:9999;transform:translate(-50%,-60px);padding:8px 16px;border-radius:0 0 12px 12px;' +
+    'background:rgba(14,27,43,.9);color:#fff;font:600 13px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;opacity:0;transition:none;' +
+    'padding-top:calc(8px + env(safe-area-inset-top,0px))';
+  document.body.appendChild(bar);
+  let y0 = null, x0 = 0, dy = 0, busy = false;
+  const reset = () => { bar.style.transition = 'transform .2s, opacity .2s'; bar.style.transform = 'translate(-50%,-60px)'; bar.style.opacity = '0'; };
+  addEventListener('touchstart', e => {
+    const t = e.target;
+    y0 = (!busy && e.touches.length === 1 && (document.scrollingElement || document.documentElement).scrollTop <= 0 &&
+      !(t.closest && t.closest('input,textarea,select,[contenteditable],[data-noptr],.sheet,.g,.later'))) ? e.touches[0].clientY : null;
+    x0 = e.touches[0].clientX; dy = 0; bar.style.transition = 'none';
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (Math.abs(e.touches[0].clientX - x0) > Math.abs(dy)) { y0 = null; reset(); return; }
+    if (dy <= 0) { bar.style.opacity = '0'; return; }
+    bar.textContent = dy > TH ? '↻ 離すと更新' : '↓ 引っぱって更新';
+    bar.style.transform = 'translate(-50%,' + (Math.min(dy, TH + 40) * 0.6 - 60) + 'px)';
+    bar.style.opacity = String(Math.min(1, dy / TH));
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (y0 !== null && dy > TH) {
+      busy = true; bar.textContent = '更新しています…';
+      Promise.resolve().then(onRefresh).catch(() => {}).then(() => { busy = false; reset(); });
+    } else reset();
+    y0 = null; dy = 0;
+  });
+}
+pullToRefresh(async () => {
+  await sync();
+  try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+  location.reload();
+});
+
+cur = autoPick(); renderClass(); renderDay(); renderSum(); sync();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
+</script>
+</body>
+</html>

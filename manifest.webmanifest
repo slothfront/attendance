@@ -1,0 +1,11 @@
+{
+  "name": "出欠",
+  "short_name": "出欠",
+  "description": "授業と2Bの出欠を出席番号だけでつける",
+  "start_url": "./",
+  "scope": "./",
+  "display": "minimal-ui",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": []
+}
