@@ -3,12 +3,12 @@
 // - アイコン・設定ファイル：ネット優先・だめなら控え
 // - 字（Google Fonts）：一度読めたものを控える
 // 記録（localStorage）には触らない。
-const CACHE = 'attendance-v1';
+const CACHE = 'attendance-v2';
 const PAGE = './';
 const WAIT_MS = 3000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([new Request(PAGE, { cache: 'reload' }), './manifest.webmanifest'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([new Request(PAGE, { cache: 'reload' }), './manifest.webmanifest', './icon-192.png', './favicon-32.png'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('attendance-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
