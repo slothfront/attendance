@@ -266,7 +266,7 @@ function lessonsOf(key) {
     for (const e of evs) {
       const m = e.t.match(/(2[A-D]|3C)\s*(科人|総探|総実)/); if (!m) continue;
       const cls = m[2] === '総探' ? m[1] + '総探' : m[1];
-      if (!CLASSES[cls]) continue;
+      if (!CLASSES[cls] || HR_ONLY.includes(cls)) continue;
       const st = toMin(e.s.slice(11, 16)), near = (pl) => { let q = 0; for (const k in pl) if (Math.abs(toMin(pl[k][0]) - st) <= 10) q = Number(k); return q; };
       let p = near(plan);
       if (!p) for (const pl of Object.values(PLANS)) if ((p = near(pl))) break;   // 日課が控えていない前の日は、合う日課を探す
@@ -275,7 +275,7 @@ function lessonsOf(key) {
     if (out.length) return out.sort((a, b) => a.p - b.p);
   }
   const dow = new Date(key + 'T00:00').getDay() - 1;
-  return Object.entries(MINE[dow] || {}).filter(([p]) => plan[p]).map(([p, cls]) => ({ p: Number(p), cls }));
+  return Object.entries(MINE[dow] || {}).filter(([p, cls]) => plan[p] && !HR_ONLY.includes(cls)).map(([p, cls]) => ({ p: Number(p), cls }));
 }
 // 今つける授業：今の限（終わって15分まで）→ 次の限 → その日の最後の限
 function autoPick() {
@@ -457,7 +457,7 @@ function openPick() {
   const drawP = () => { $('#pPer').innerHTML = [1, 2, 3, 4, 5, 6, 7].map((p) => `<button type="button" data-p="${p}" class="${pick.p === p ? 'on' : ''}">${p}限</button>`).join(''); };
   const drawC = () => {
     const ls = lessonsOf(pick.date);
-    $('#pCls').innerHTML = Object.keys(CLASSES).map((c) => `<button type="button" data-c="${c}" class="${pick.cls === c ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${ls.some((l) => l.cls === c && l.p === pick.p) ? ' ●' : ''}</button>`).join('');
+    $('#pCls').innerHTML = Object.keys(CLASSES).filter((c) => !HR_ONLY.includes(c)).map((c) => `<button type="button" data-c="${c}" class="${pick.cls === c ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${ls.some((l) => l.cls === c && l.p === pick.p) ? ' ●' : ''}</button>`).join('');
   };
   drawP(); drawC();
   $('#pDate').onchange = () => { pick.date = $('#pDate').value || pick.date; const l = lessonsOf(pick.date); if (l.length) { pick.p = l[0].p; pick.cls = l[0].cls; } drawP(); drawC(); };
@@ -739,7 +739,9 @@ const HR = {
   'ソフト活用': 3, '科人': 2, '数学Ａ': 2, '体育': 2, '保健': 1, '総探': 1,
 };
 const HR_SUM = { '財Ⅰ（2枠の計）': { unit: 4, of: ['財Ⅰ・マAB', '財Ⅰ・ビマ'] } };
-const HR_MINE = { 科人: '2B', 総探: '2B総探' };   // ①授業でつけているもの
+const HR_MINE = { 科人: '2B', 総探: '2B総探' };   // 自分の授業のクラス名（前の分のキー）
+// 2Bの自分の授業（科人・総探）は授業の画面でつけない。担任の記録だけで数える（2026-12-03 本人「2Bの私の授業の記録はつけない。クラスの記録を反映」）
+const HR_ONLY = ['2B', '2B総探'];
 // コース：前の分の「会計: 3 5 …」で会計コースの番号が分かれば、財Ⅰの人は「財Ⅰ（2枠の計）」だけ・流通の人は枠ごと（マーケ・ビマ）だけで判定する
 const kaikei = (no) => !!(base['会計'] && base['会計'][no]);
 function applies(subj, no) {
@@ -759,11 +761,11 @@ function finish(t, b) { for (const no in b || {}) add(t, no, 'b', b[no]); for (c
 function tallyMine(cls) {
   const t = {};
   for (const [k, r] of Object.entries(recs)) {
-    const [d, , c] = k.split('|'); if (c !== cls || d < fromOf(cls)) continue;
+    const [d, , c] = k.split('|'); if (c !== cls || d < fromOf(cls) || HR_ONLY.includes(cls)) continue;
     for (const [no, code] of Object.entries(r.m)) { if (COUNTS.includes(code)) add(t, no, 'n', 1); if (code === '遅' || code === '早') add(t, no, code, 1); }
   }
   const subj = Object.keys(HR_MINE).find((s) => HR_MINE[s] === cls);
-  if (subj) dayTally(subj, t, (d, p) => !recs[`${d}|${p}|${cls}`]);
+  if (subj) dayTally(subj, t, () => true);
   return finish(t, base[cls]);
 }
 function dayTally(subj, t, ok) {
@@ -809,7 +811,7 @@ function renderSum() {
       for (const no in t) { const left = L - t[no].all; if (left <= warnAt(CLASSES[c].unit) && Number(no) <= sizes[c]) { warn[c]++; if (c === sMine) list.push({ no: Number(no), label: '', all: t[no].all, left }); } } }
     const C = CLASSES[sMine];
     $('#sBody').innerHTML = `<div class="chips">${all.map((c) => `<button type="button" data-sm="${c}" class="${c === sMine ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${warn[c] ? `<i>${warn[c]}</i>` : ''}</button>`).join('')}</div>` +
-      head + `<p class="note">${C.name}：${C.unit}単位＝${C.unit * 35}回・${lim(C.unit)}回目で未履修。あと${warnAt(C.unit)}回から気をつける人に出す。</p>` + pendNote +
+      head + `<p class="note">${C.name}：${C.unit}単位＝${C.unit * 35}回・${lim(C.unit)}回目で未履修。あと${warnAt(C.unit)}回から気をつける人に出す。${HR_ONLY.includes(sMine) ? '2Bは授業の画面ではつけず、「担任」のタブの記録で数える。' : ''}</p>` + pendNote +
       `<h3>気をつける人（あと${warnAt(C.unit)}回以内）</h3>${watchOf(list)}<h3>全員</h3>${rowsOf(tallyMine(sMine), sizes[sMine], C.unit)}`;
   } else {
     const subs = Object.keys(HR).concat(Object.keys(HR_SUM)), list = [], warn = {};
@@ -818,7 +820,7 @@ function renderSum() {
       for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
     $('#sBody').innerHTML = head + pendNote + `<h3>気をつける人（全科目・1単位はあと5回・2単位は10回・3〜4単位は15回以内）</h3>${watchOf(list)}` +
       `<h3>科目ごと</h3><div class="chips">${subs.map((s) => `<button type="button" data-sh="${s}" class="${s === sHR ? 'on' : ''}">${s}${warn[s] ? `<i>${warn[s]}</i>` : ''}</button>`).join('')}</div>` +
-      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '①授業の記録があればそれ、無い時間は「担任」のタブから。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
+      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '自分の授業だが、2Bは「担任」のタブの記録で数える。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
   }
 }
 document.addEventListener('click', (e) => {
