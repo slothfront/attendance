@@ -109,6 +109,19 @@ table.tl tr.over td{background:var(--ink);color:#fff}
 .watch div.over span.l{color:#fff;background:var(--ink);border-radius:4px;padding:2px 6px}
 textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:110px;padding:8px;border:2px solid var(--line);border-radius:6px}
 .sbtn{margin-top:8px;border:0;background:var(--ink);color:#fff;border-radius:6px;padding:10px 14px;font-weight:900;cursor:pointer}
+.fbar{margin:12px 12px 0;display:flex;align-items:center;gap:8px}
+.fbar button.nv{flex:0 0 56px;height:52px;border:2px solid var(--ink);background:#fff;border-radius:8px;font-weight:900;font-size:24px;cursor:pointer}
+.fbar button.nv:disabled{opacity:.3}
+.fbar .fl{flex:1;border:0;background:var(--sky);border-radius:8px;height:52px;font-weight:900;font-size:15px;cursor:pointer;line-height:1.2}
+.fbar .fl small{display:block;font-weight:700;font-size:12px;color:var(--mute)}
+.fdone{display:inline-block;background:var(--ink);color:#fff;border-radius:4px;padding:1px 6px;font-size:12px;margin-left:6px;vertical-align:2px}
+.sub{display:block;width:calc(100% - 24px);margin:6px 12px;padding:12px;border:2px solid var(--ink);border-radius:8px;background:#fff;font-weight:900;font-size:15px;cursor:pointer}
+.flist .it{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:10px 4px;font-weight:700;font-size:15px;text-align:left;cursor:pointer}
+.flist .it.now{background:var(--sky)}
+.flist .it span{margin-left:auto;font-size:13px;color:var(--mute)}
+.flist .it span.ok{color:var(--ink);font-weight:900}
+.flist .it span.ab{color:var(--blue);font-weight:900}
+.flist h4{margin:14px 0 4px;font-size:13px;color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -159,6 +172,11 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
   <label class="f">限</label><div class="opts" id="pPer"></div>
   <label class="f">クラス</label><div class="opts" id="pCls"></div>
   <button class="big" type="button" id="pOk" style="width:100%;margin:16px 0 0">この時間をつける</button>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="flist" hidden><div class="panel" role="dialog" aria-labelledby="flH">
+  <h2 id="flH"></h2>
+  <div class="flist" id="flBody"></div>
   <button class="close" type="button" data-close>閉じる</button>
 </div></div>
 <div class="sheet" id="sets" hidden><div class="panel" role="dialog" aria-labelledby="setH">
@@ -242,8 +260,9 @@ function lessonsOf(key) {
       const m = e.t.match(/(2[A-D]|3C)\s*(科人|総探|総実)/); if (!m) continue;
       const cls = m[2] === '総探' ? m[1] + '総探' : m[1];
       if (!CLASSES[cls]) continue;
-      const st = toMin(e.s.slice(11, 16)); let p = 0;
-      for (const k in plan) if (Math.abs(toMin(plan[k][0]) - st) <= 10) p = Number(k);
+      const st = toMin(e.s.slice(11, 16)), near = (pl) => { let q = 0; for (const k in pl) if (Math.abs(toMin(pl[k][0]) - st) <= 10) q = Number(k); return q; };
+      let p = near(plan);
+      if (!p) for (const pl of Object.values(PLANS)) if ((p = near(pl))) break;   // 日課が控えていない前の日は、合う日課を探す
       if (p) out.push({ p, cls });
     }
     if (out.length) return out.sort((a, b) => a.p - b.p);
@@ -267,6 +286,10 @@ function absences(cls) {   // 前の分＋数え始めからの記録（2Bの授
   for (const no in t) o[no] = t[no].all;
   return o;
 }
+// 前の授業をまとめて入れる（2026-12-03 本人「過去の分いっぱいアプリに入れようと思う」→2A・2D・3Cの10/15〜12/2）
+// この3クラスの前の分は10/14まで（2610の通年）なので、アプリの記録を10/15から数える。ほかのクラスは数え始め（12/3）から
+const FILL = { '2A': '2026-10-15', '2D': '2026-10-15', '3C': '2026-10-15' };
+const fromOf = (cls) => FILL[cls] && FILL[cls] < from ? FILL[cls] : from;
 const limitOf = (cls) => Math.floor(CLASSES[cls].unit * 35 / 3) + 1;   // この回数目で未履修（1単位＝35回の1/3を超えたら）
 
 // ===== 画面：授業 =====
@@ -274,10 +297,12 @@ let cur = null, picked = false;   // { date, p, cls }・picked＝「クラスを
 const $ = (s) => document.querySelector(s);
 const keyOf = (c) => `${c.date}|${c.p}|${c.cls}`;
 function renderClass() {
+  $('#chgBtn').hidden = !!fill;   // 前の授業を入れている間は「クラスを変える」を出さない（一覧から選ぶ）
   if (!cur) {
     $('#when').textContent = jpDate(ymd(new Date()));
     $('#ttl').textContent = '今日は授業がありません';
-    $('#body').innerHTML = '<p class="empty">ほかの日・ほかのクラスをつけるときは「クラスを変える」から選んでください。</p>';
+    $('#body').innerHTML = '<p class="empty">ほかの日・ほかのクラスをつけるときは「クラスを変える」から選んでください。</p>' +
+      '<button class="sub" type="button" id="fStart">前の授業をまとめて入れる（2A・2D・3Cの10/15〜12/2）</button>';
     return;
   }
   const C = CLASSES[cur.cls], r = recs[keyOf(cur)] || { m: {} }, ab = absences(cur.cls), lim = limitOf(cur.cls);
@@ -292,15 +317,84 @@ function renderClass() {
   const cnt = {}; Object.values(r.m).forEach((v) => cnt[v] = (cnt[v] || 0) + 1);
   const sum = CODES.filter((k) => cnt[k]).map((k) => `<span>${CODE_NAME[k]} ${cnt[k]}</span>`).join('');
   const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
+  if (fill) {
+    const L = fillList(fill), i = fillIdx(), n = L.filter((x) => recs[keyOf(x)] && recs[keyOf(x)].at).length;
+    $('#when').textContent = `前の授業を入れる　${i + 1}／${L.length}回目`;
+    $('#ttl').innerHTML = `<span class="num">${C.label || cur.cls}</span> ${jpDate(cur.date)} ${cur.p}限${r.at ? '<span class="fdone">入れた</span>' : ''}`;
+    $('#body').innerHTML = `<div class="chips">${Object.keys(FILL).map((c) => `<button type="button" data-fc="${c}" class="${c === fill ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}</button>`).join('')}</div>` +
+      `<div class="fbar"><button class="nv" type="button" id="fPrev" aria-label="前の授業"${i <= 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="fList">${n}／${L.length}回 入れた<small>一覧から選ぶ</small></button><button class="nv" type="button" id="fNext" aria-label="次の授業"${i >= L.length - 1 ? ' disabled' : ''}>›</button></div>` +
+      `<div class="g" id="grid">${tiles}</div><div class="sum">${sum}</div>` +
+      `<button class="big" type="button" id="fGo">${i >= L.length - 1 ? '入れた（これで最後）' : '入れた・次の授業へ ›'}</button>` +
+      `<button class="sub" type="button" id="fEnd">おわる（今日の授業へ戻る）</button>` +
+      `<p class="note">出席簿の欠席・遅刻の番号だけ押して「次の授業へ」。全員出席の日は押さずに「次の授業へ」。授業が無かった日も「次の授業へ」で大丈夫です（何も数えません）。${fillNote(fill)}${sendNote()}</p>`;
+    return;
+  }
   $('#body').innerHTML = `<div class="g" id="grid">${tiles}</div><div class="sum">${sum}</div>` +
     (r.at ? '' : '<button class="big" type="button" id="allOk">全員出席で記録する</button>') +
-    `<p class="note">押していない番号は出席。1回で欠席・2回で遅刻・3回で元に戻る。長押しでほかの区分。${done}${sendNote()}</p>`;
+    `<p class="note">押していない番号は出席。1回で欠席・2回で遅刻・3回で元に戻る。長押しでほかの区分。${done}${sendNote()}</p>` +
+    `<button class="sub" type="button" id="fStart">前の授業をまとめて入れる（2A・2D・3Cの10/15〜12/2）</button>`;
 }
 function setMark(no, code) {
   const k = keyOf(cur), r = recs[k] || (recs[k] = { m: {} });
   if (code) r.m[no] = code; else delete r.m[no];
   r.at = Date.now(); saveRecs(); dirty('r:' + k); renderClass();
 }
+// ===== 前の授業をまとめて入れる =====
+let fill = null;   // 入れているクラス（2A・2D・3C）
+// そのクラスの前の授業（数え始めの前日まで・古い順）。授業カレンダーがある日はカレンダー（休み・行事の日は出ない）、無い日はいつもの時間割
+function fillList(cls) {
+  const c = cal(), evDays = new Set((c && c.events || []).map((e) => e.s.slice(0, 10)));
+  const first = [...evDays].sort()[0] || '9999';
+  const out = [], d = new Date(FILL[cls] + 'T00:00'), end = from;
+  for (; ymd(d) < end; d.setDate(d.getDate() + 1)) {
+    const key = ymd(d), w = d.getDay(); if (w === 0 || w === 6) continue;
+    if (key >= first && !evDays.has(key)) continue;   // カレンダーの範囲で予定の無い日＝休み
+    for (const l of lessonsOf(key)) if (l.cls === cls) out.push({ date: key, p: l.p, cls, guess: key < first });
+  }
+  // 「クラスを変える」で足した授業も並べる
+  for (const k of Object.keys(recs)) { const [dd, p, cc] = k.split('|'); if (cc === cls && dd >= FILL[cls] && dd < end && !out.some((x) => x.date === dd && x.p === Number(p))) out.push({ date: dd, p: Number(p), cls }); }
+  return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.p - b.p);
+}
+const fillIdx = () => fillList(fill).findIndex((x) => x.date === cur.date && x.p === cur.p);
+function fillNote(cls) {
+  const L = fillList(cls), g = L.filter((x) => x.guess);
+  return g.length ? `<br>${jpDate(g[0].date)}〜${jpDate(g[g.length - 1].date)}の${g.length}回は授業カレンダーがまだ届いていないので、いつもの時間割で並べています（GASの更新が入ると直ります）。` : '';
+}
+function fillGo(cls, to) {   // to：'first'＝まだ入れていない最初の授業
+  fill = cls; picked = true;
+  const L = fillList(cls); if (!L.length) { fill = null; cur = autoPick(); picked = false; renderClass(); return; }
+  const t = typeof to === 'number' ? L[to] : L.find((x) => !(recs[keyOf(x)] && recs[keyOf(x)].at)) || L[L.length - 1];
+  cur = { date: t.date, p: t.p, cls }; renderClass(); scrollTo(0, 0);
+}
+function fillStart() { history.pushState({ tab: 'class', fill: true }, ''); fillGo(fill || '2A', 'first'); }
+function fillEnd(fromHistory) { fill = null; picked = false; cur = autoPick(); renderClass(); if (!fromHistory && (history.state || {}).fill) history.back(); }
+function openFillList() {
+  const L = fillList(fill), i = fillIdx(); let last = '';
+  $('#flH').textContent = `${CLASSES[fill].label || fill} ${CLASSES[fill].subj}の前の授業`;
+  $('#flBody').innerHTML = L.map((x, j) => {
+    const r = recs[keyOf(x)], ab = r ? Object.values(r.m).length : 0, mon = x.date.slice(5, 7);
+    const h = mon !== last ? `<h4>${Number(mon)}月</h4>` : ''; last = mon;
+    return h + `<button class="it${j === i ? ' now' : ''}" type="button" data-fj="${j}">${jpDate(x.date)} ${x.p}限<span class="${r && r.at ? (ab ? 'ab' : 'ok') : ''}">${r && r.at ? (ab ? `入れた・${ab}人` : '入れた・全員出席') : 'まだ'}</span></button>`;
+  }).join('');
+  $('#flBody').onclick = (e) => { const b = e.target.closest('[data-fj]'); if (!b) return; closeSheets(); fillGo(fill, Number(b.dataset.fj)); };
+  openSheet('flist');
+  const now = $('#flBody .now'); if (now) now.scrollIntoView({ block: 'center' });
+}
+document.addEventListener('click', (e) => {
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'fStart') { fillStart(); return; }
+  if (!fill) return;
+  const fc = e.target.closest('[data-fc]'); if (fc) { fillGo(fc.dataset.fc, 'first'); return; }
+  const i = fillIdx();
+  if (id === 'fPrev') fillGo(fill, Math.max(0, i - 1));
+  else if (id === 'fNext') fillGo(fill, i + 1);
+  else if (id === 'fList') openFillList();
+  else if (id === 'fEnd') fillEnd();
+  else if (id === 'fGo') {
+    const k = keyOf(cur); recs[k] = recs[k] || { m: {} }; recs[k].at = Date.now(); saveRecs(); dirty('r:' + k);
+    if (i < fillList(fill).length - 1) fillGo(fill, i + 1); else renderClass();
+  }
+});
 // 押す：空→欠→遅→空／長押し：一覧
 let lp = null, lpFired = false;
 document.addEventListener('pointerdown', (e) => {
@@ -535,7 +629,7 @@ function finish(t, b) { for (const no in b || {}) add(t, no, 'b', b[no]); for (c
 function tallyMine(cls) {
   const t = {};
   for (const [k, r] of Object.entries(recs)) {
-    const [d, , c] = k.split('|'); if (c !== cls || d < from) continue;
+    const [d, , c] = k.split('|'); if (c !== cls || d < fromOf(cls)) continue;
     for (const [no, code] of Object.entries(r.m)) { if (COUNTS.includes(code)) add(t, no, 'n', 1); if (code === '遅' || code === '早') add(t, no, code, 1); }
   }
   const subj = Object.keys(HR_MINE).find((s) => HR_MINE[s] === cls);
@@ -578,7 +672,7 @@ function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
   const pend = pendingDays();
   const pendNote = pend.length ? `<p class="note">「まだ来ていない」のまま残っている日があります（欠課に数えています）：${pend.map((d) => jpDate(d)).join('、')}。「担任」のタブで来た限か欠席に直してください。</p>` : '';
-  const head = `<p class="note">${jpDate(from)}からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
+  const head = `<p class="note">${jpDate(from)}（2A・2D・3Cは${jpDate(FILL['2A'])}）からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
     for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
@@ -679,9 +773,9 @@ function show(t, fromHistory) {
   if (!fromHistory && (history.state || {}).tab !== t) history.pushState({ tab: t }, '');
   scrollTo(0, 0);
 }
-document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); show(b.dataset.tab); });
+document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); if (fill) { fill = null; picked = false; cur = autoPick(); } show(b.dataset.tab); });
 history.replaceState({ tab: 'class' }, '');
-addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } show(s.tab || 'class', true); });
+addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } if (fill && !s.fill) { fillEnd(true); } show(s.tab || 'class', true); });
 
 // ===== 引っぱって更新（ひな形＝wiki/dev/アプリの仕上げ_引っぱって更新_ptr.js） =====
 function pullToRefresh(onRefresh) {
