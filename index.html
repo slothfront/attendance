@@ -417,7 +417,7 @@ document.addEventListener('click', (e) => {
     if (lpFired) { lpFired = false; return; }
     const no = Number(d.dataset.no), st = dayRec().m[no] || {};
     if (st.in || st.out || st.fix || ['公', '停', '忌', '遅'].includes(st.s)) { openDay(no); return; }   // あとから足した分は消さない
-    setDay(no, { s: !st.s ? '欠' : st.s === '欠' ? '未' : '' });
+    setDay(no, { s: !st.s ? '欠' : st.s === '欠' && !dfill ? '未' : '' });
     return;
   }
   if (e.target.id === 'dAllOk') { dayRec(true).at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay(); return; }
@@ -488,6 +488,16 @@ const CLS = [
   ['地理総', 'ソフト活用', '数学Ａ', '原価計算', '総探', 'LHR'],
   ['体育', '英語ｺﾐ', '家庭総', '財Ⅰ・ビマ', 'ソフト活用', '文学国'],
 ];
+// その日だけの2Bの時間割（授業変更・行事・祝日。本人に聞いた分）。null＝2Bの授業なし
+const DAY_TT = {
+  '2026-11-19': ['ソフト活用', '数学Ａ', '原価計算', '総探'],   // 木②〜⑤を1〜4限に・5・6限は80周年記念講演
+  '2026-11-23': null,                                          // 勤労感謝の日
+  '2026-11-25': ['原価計算', '保健', '財Ⅰ・マAB', 'ソフト活用', '英語ｺﾐ', '地理総'],   // 4限 科人→ソフト活用・6限 文学国→地理総
+  '2026-11-30': ['財Ⅰ・マAB', '家庭総', '英語ｺﾐ', '原価計算', '家庭総', '地理総'],     // 2限 文学国→家庭総
+};
+// 担任の前の日をまとめて入れる（2026-12-03 本人「アプリで一気に入れたい」）。2Bの前の分は11/18まで＝担任の記録は11/19から数える
+const DFILL = '2026-11-19';
+const dayFrom = () => DFILL < from ? DFILL : from;
 const WHOLE = ['欠', '公', '停', '忌'];
 const DCODE_NAME = Object.assign({ 未: 'まだ' }, CODE_NAME);
 // days[日付] = { at, m: { 番号: { s: 欠|未|遅|公|停|忌|'', in: 来た限, out: 帰った限, fix: { 限: 区分 } } } }
@@ -499,6 +509,7 @@ const saveDays = () => store.set('att-days', days);
 let dkey = ymd(new Date());
 const dayRec = (make) => days[dkey] || (make ? (days[dkey] = { m: {} }) : { m: {} });
 function dayPeriods(key) {
+  if (key in DAY_TT) return (DAY_TT[key] || []).map((s, i) => ({ p: i + 1, s }));
   const dow = new Date(key + 'T00:00').getDay() - 1, plan = PLANS[planOf(key)] || PLANS.normal;
   return (CLS[dow] || []).map((s, i) => ({ p: i + 1, s })).filter((x) => plan[x.p]);
 }
@@ -540,7 +551,10 @@ function renderDay() {
   $('#dDate').value = dkey;
   const ps = dayPeriods(dkey), r = dayRec(), n = sizes['2B'];
   $('#dTtl').textContent = `2B ${jpDate(dkey)}`;
-  if (!ps.length) { $('#dBody').innerHTML = '<p class="empty">この日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>'; return; }
+  const DL = dfill ? dfillList() : [], di = DL.indexOf(dkey);
+  const dbar = dfill ? `<div class="fbar"><button class="nv" type="button" id="dfPrev" aria-label="前の日"${di <= 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="dfList">${DL.filter((k) => days[k] && days[k].at).length}／${DL.length}日 入れた<small>一覧から選ぶ</small></button><button class="nv" type="button" id="dfNext" aria-label="次の日"${di >= DL.length - 1 ? ' disabled' : ''}>›</button></div>` : '';
+  if (dfill) $('#dTtl').innerHTML = `2B ${jpDate(dkey)}${di >= 0 && r.at ? '<span class="fdone">入れた</span>' : ''}`;
+  if (!ps.length) { $('#dBody').innerHTML = dbar + '<p class="empty">この日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>' + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
   const plan = PLANS[planOf(dkey)] || PLANS.normal, now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   const isToday = dkey === ymd(now);
   const tt = ps.map(({ p, s }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}</div>`).join('');
@@ -564,12 +578,60 @@ function renderDay() {
   const cnt = {}; nos.forEach((no) => { const k = r.m[no].s || (r.m[no].out ? '早' : ''); if (k) cnt[k] = (cnt[k] || 0) + 1; if (r.m[no].s === '遅' && r.m[no].out) cnt['早'] = (cnt['早'] || 0) + 1; });
   const sum = order.filter((k) => cnt[k]).map((k) => `<span>${k === '未' ? 'まだ来ていない' : CODE_NAME[k]} ${cnt[k]}</span>`).join('');
   const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
-  $('#dBody').innerHTML = `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
+  $('#dBody').innerHTML = dfill ? dbar + `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
+    `<button class="big" type="button" id="dfGo">${di >= DL.length - 1 ? '入れた（これで最後）' : '入れた・次の日へ ›'}</button>` +
+    `<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>` +
+    `<p class="note">出席簿を見て、欠席の番号を1回押す（もう1回で元に戻る）。遅刻・早退は長押しで「来た限」「帰った限」を選ぶ（その前・後の限は欠課になります）。全員出席の日も押さずに「次の日へ」。${dkey === '2026-11-30' ? '<br>この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。' : ''}${sendNote()}</p>` +
+    (later ? `<h3>遅刻・早退</h3><div class="later">${later}</div>` : '') +
+    `<h3>限ごと</h3><table class="pp">${rows}</table>`
+  : `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     (r.at ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
     `<p class="note">朝は1回で欠席・2回で「まだ来ていない」・3回で元に戻る。来た限は下の数字を押す。早退・公欠などは長押し。${done}${sendNote()}</p>` +
     (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
-    `<h3>限ごと</h3><table class="pp">${rows}</table>`;
+    `<h3>限ごと</h3><table class="pp">${rows}</table>` +
+    `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>`;
 }
+// ===== 担任の前の日をまとめて入れる =====
+let dfill = false;
+// 11/19〜数え始めの前日の、2Bの授業がある日（古い順。土日・祝日は出ない）
+function dfillList() {
+  const out = [], d = new Date(DFILL + 'T00:00');
+  for (; ymd(d) < from; d.setDate(d.getDate() + 1)) { const k = ymd(d), w = d.getDay(); if (w && w !== 6 && dayPeriods(k).length) out.push(k); }
+  return out;
+}
+function dfillGo(to) {
+  const L = dfillList(); if (!L.length) { dfEnd(); return; }
+  dfill = true;
+  dkey = typeof to === 'number' ? L[to] : L.find((k) => !(days[k] && days[k].at)) || L[L.length - 1];
+  renderDay(); scrollTo(0, 0);
+}
+function dfEnd(fromHistory) { dfill = false; dkey = ymd(new Date()); renderDay(); if (!fromHistory && (history.state || {}).dfill) history.back(); }
+function openDfList() {
+  const L = dfillList(); let last = '';
+  $('#flH').textContent = '2Bの前の日';
+  $('#flBody').innerHTML = L.map((k, j) => {
+    const r = days[k], ab = r ? Object.keys(r.m).length : 0, mon = k.slice(5, 7);
+    const h = mon !== last ? `<h4>${Number(mon)}月</h4>` : ''; last = mon;
+    return h + `<button class="it${k === dkey ? ' now' : ''}" type="button" data-dj="${j}">${jpDate(k)}<span class="${r && r.at ? (ab ? 'ab' : 'ok') : ''}">${r && r.at ? (ab ? `入れた・${ab}人` : '入れた・全員出席') : 'まだ'}</span></button>`;
+  }).join('');
+  $('#flBody').onclick = (e) => { const b = e.target.closest('[data-dj]'); if (!b) return; closeSheets(); dfillGo(Number(b.dataset.dj)); };
+  openSheet('flist');
+  const now = $('#flBody .now'); if (now) now.scrollIntoView({ block: 'center' });
+}
+document.addEventListener('click', (e) => {
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'dfStart') { history.pushState({ tab: 'day', dfill: true }, ''); dfillGo('first'); return; }
+  if (!dfill) return;
+  const L = dfillList(), i = L.indexOf(dkey);
+  if (id === 'dfPrev') dfillGo(Math.max(0, i - 1));
+  else if (id === 'dfNext') dfillGo(i + 1);
+  else if (id === 'dfList') openDfList();
+  else if (id === 'dfEnd') dfEnd();
+  else if (id === 'dfGo') {
+    dayRec(true).at = Date.now(); saveDays(); dirty('d:' + dkey);
+    if (i >= 0 && i < L.length - 1) dfillGo(i + 1); else renderDay();
+  }
+});
 let dno = 0;
 function fillDay(no) {
   dno = no;
@@ -638,7 +700,7 @@ function tallyMine(cls) {
 }
 function dayTally(subj, t, ok) {
   for (const [d, r] of Object.entries(days)) {
-    if (d < from) continue;
+    if (d < dayFrom()) continue;
     const ps = dayPeriods(d).filter((x) => x.s === subj && ok(d, x.p)); if (!ps.length) continue;
     for (const [no, st] of Object.entries(r.m)) {
       const pc = perCodes(st, ps);
@@ -653,7 +715,7 @@ function tallyHR(subj) {
   return finish(dayTally(subj, {}, () => true), base['HR' + subj]);
 }
 // まだ「まだ来ていない」のまま残っている日（欠課に数えている）
-function pendingDays() { return Object.entries(days).filter(([d, r]) => d >= from && Object.values(r.m).some((st) => st.s === '未')).map(([d]) => d).sort(); }
+function pendingDays() { return Object.entries(days).filter(([d, r]) => d >= dayFrom() && Object.values(r.m).some((st) => st.s === '未')).map(([d]) => d).sort(); }
 let seg = 'mine', sMine = '2A', sHR = null;
 function rowsOf(t, n, unit, ok) {
   const L = lim(unit); let h = '';
@@ -672,7 +734,7 @@ function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
   const pend = pendingDays();
   const pendNote = pend.length ? `<p class="note">「まだ来ていない」のまま残っている日があります（欠課に数えています）：${pend.map((d) => jpDate(d)).join('、')}。「担任」のタブで来た限か欠席に直してください。</p>` : '';
-  const head = `<p class="note">${jpDate(from)}（2A・2D・3Cは${jpDate(FILL['2A'])}）からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
+  const head = `<p class="note">${jpDate(from)}（2A・2D・3Cは${jpDate(FILL['2A'])}・2Bの担任は${jpDate(dayFrom())}）からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
     for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
@@ -773,9 +835,9 @@ function show(t, fromHistory) {
   if (!fromHistory && (history.state || {}).tab !== t) history.pushState({ tab: t }, '');
   scrollTo(0, 0);
 }
-document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); if (fill) { fill = null; picked = false; cur = autoPick(); } show(b.dataset.tab); });
+document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); if (fill) { fill = null; picked = false; cur = autoPick(); } if (dfill) { dfill = false; dkey = ymd(new Date()); } show(b.dataset.tab); });
 history.replaceState({ tab: 'class' }, '');
-addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } if (fill && !s.fill) { fillEnd(true); } show(s.tab || 'class', true); });
+addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } if (fill && !s.fill) { fillEnd(true); } if (dfill && !s.dfill) { dfEnd(true); } show(s.tab || 'class', true); });
 
 // ===== 引っぱって更新（ひな形＝wiki/dev/アプリの仕上げ_引っぱって更新_ptr.js） =====
 function pullToRefresh(onRefresh) {
