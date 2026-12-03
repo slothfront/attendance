@@ -124,7 +124,7 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
 <section id="tab-day" hidden>
   <header>
     <div class="row"><div class="dnav"><button type="button" id="dPrev" aria-label="前の日">‹</button><input type="date" id="dDate" aria-label="日付"><button type="button" id="dNext" aria-label="次の日">›</button></div><button class="icon" type="button" data-set>設定</button></div>
-    <h1 id="dTtl">2Bの日</h1>
+    <h1 id="dTtl">担任</h1>
   </header>
   <div id="dBody"></div>
 </section>
@@ -136,7 +136,7 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
 </div>
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="class" aria-selected="true">授業</button>
-  <button role="tab" data-tab="day" aria-selected="false">2Bの日</button>
+  <button role="tab" data-tab="day" aria-selected="false">担任</button>
   <button role="tab" data-tab="sum" aria-selected="false">集計</button>
 </nav>
 
@@ -262,7 +262,7 @@ function autoPick() {
 }
 
 // ===== 欠課の数（前の分＋数え始めからの記録） =====
-function absences(cls) {   // 前の分＋数え始めからの記録（2Bの授業は2Bの日の分も）
+function absences(cls) {   // 前の分＋数え始めからの記録（2Bの授業は担任の分も）
   const t = tallyMine(cls), o = {};
   for (const no in t) o[no] = t[no].all;
   return o;
@@ -385,7 +385,7 @@ function openSets() {
 }
 document.querySelectorAll('#setBtn,[data-set]').forEach((b) => b.onclick = openSets);
 
-// ===== 画面：2Bの日（E1＝朝に欠席・まだ来ていない → あとから来た限・帰った限。G1＝来る前・帰ったあとの限は欠課） =====
+// ===== 画面：担任（E1＝朝に欠席・まだ来ていない → あとから来た限・帰った限。G1＝来る前・帰ったあとの限は欠課） =====
 // 2Bのいつもの時間割（月〜金・1〜6限）。3学期（1/8〜）は差し替える
 const CLS = [
   ['財Ⅰ・マAB', '文学国', '英語ｺﾐ', '原価計算', '家庭総', '地理総'],
@@ -508,7 +508,7 @@ $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
 $('#dDate').onchange = () => { if ($('#dDate').value) { dkey = $('#dDate').value; renderDay(); } };
 
-// ===== 画面：集計（前の分＋数え始めからの記録。2Bの科人・総探は①授業の記録を優先し、無い時間だけ2Bの日から） =====
+// ===== 画面：集計（前の分＋数え始めからの記録。2Bの科人・総探は①授業の記録を優先し、無い時間だけ担任から） =====
 // 2Bの科目（時間割の枠 → 単位）。財Ⅰは「財Ⅰ・マAB」「財Ⅰ・ビマ」の2枠で4単位（財Ⅰの人は2枠の合計で見る）
 const HR = {
   '財Ⅰ・マAB': 2, '財Ⅰ・ビマ': 2, '文学国': 3, '英語ｺﾐ': 3, '原価計算': 4, '家庭総': 2, '地理総': 2,
@@ -577,7 +577,7 @@ function watchOf(list) {   // [{no, label, all, left}]
 function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
   const pend = pendingDays();
-  const pendNote = pend.length ? `<p class="note">「まだ来ていない」のまま残っている日があります（欠課に数えています）：${pend.map((d) => jpDate(d)).join('、')}。2Bの日で来た限か欠席に直してください。</p>` : '';
+  const pendNote = pend.length ? `<p class="note">「まだ来ていない」のまま残っている日があります（欠課に数えています）：${pend.map((d) => jpDate(d)).join('、')}。「担任」のタブで来た限か欠席に直してください。</p>` : '';
   const head = `<p class="note">${jpDate(from)}からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
@@ -594,7 +594,7 @@ function renderSum() {
       for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
     $('#sBody').innerHTML = head + pendNote + `<h3>気をつける人（全科目・1単位はあと5回・2単位は10回・3〜4単位は15回以内）</h3>${watchOf(list)}` +
       `<h3>科目ごと</h3><div class="chips">${subs.map((s) => `<button type="button" data-sh="${s}" class="${s === sHR ? 'on' : ''}">${s}${warn[s] ? `<i>${warn[s]}</i>` : ''}</button>`).join('')}</div>` +
-      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '①授業の記録があればそれ、無い時間は2Bの日から。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
+      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '①授業の記録があればそれ、無い時間は「担任」のタブから。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
   }
 }
 document.addEventListener('click', (e) => {
