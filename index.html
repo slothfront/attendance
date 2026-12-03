@@ -166,10 +166,10 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
   <label class="f">人数（出席番号の最後）</label>
   <table class="sz" id="szT"></table>
   <p class="note" style="margin:8px 0">転入・転出で番号が変わったら直してください。</p>
-  <label class="f" for="fromDate">数え始め（この日からの記録を集計に入れる）</label>
+  <label class="f" for="fromDate">数え始め（この日からアプリの記録を集計に入れる）</label>
   <input type="date" id="fromDate">
-  <p class="note" style="margin:6px 0">3学期（1/8）から使う決まり。それより前は試しの記録として数えない。</p>
-  <label class="f" for="baseTxt">1・2学期の欠課（フジ子が用意した文を貼る）</label>
+  <p class="note" style="margin:6px 0">12/3から使う。それより前の分は下の「前の分」に入れる。</p>
+  <label class="f" for="baseTxt">前の分の欠課（数え始めの前日まで・フジ子が用意した文を貼る）</label>
   <textarea id="baseTxt" placeholder="2A: 3=2 7=5&#10;2B総探: 12=1&#10;HR原価計算: 5=3"></textarea>
   <button class="sbtn" type="button" id="baseLoad">読み込む</button> <span id="baseMsg" class="note"></span>
   <label class="f" for="gasUrl">記録を送る先（GASのURL）</label>
@@ -261,8 +261,8 @@ function autoPick() {
   return Object.assign({ date: key }, cur || next || ls[ls.length - 1]);
 }
 
-// ===== 欠課の数（この端末の記録から。1・2学期の分は次の段で足す） =====
-function absences(cls) {   // 1・2学期の分＋数え始めからの記録（2Bの授業は2Bの日の分も）
+// ===== 欠課の数（前の分＋数え始めからの記録） =====
+function absences(cls) {   // 前の分＋数え始めからの記録（2Bの授業は2Bの日の分も）
   const t = tallyMine(cls), o = {};
   for (const no in t) o[no] = t[no].all;
   return o;
@@ -398,6 +398,9 @@ const WHOLE = ['欠', '公', '停', '忌'];
 const DCODE_NAME = Object.assign({ 未: 'まだ' }, CODE_NAME);
 // days[日付] = { at, m: { 番号: { s: 欠|未|遅|公|停|忌|'', in: 来た限, out: 帰った限, fix: { 限: 区分 } } } }
 let days = store.get('att-days', {});
+// 日付のキーをそろえる（初めのGASはシートが日付に変えた「Thu Dec 03 2026 …」を返していた＝2026-12-03）
+function dayKey(k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) return k; const d = new Date(k); return isNaN(d) ? null : ymd(d); }
+for (const k of Object.keys(days)) { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) continue; const n = dayKey(k); if (n && (!days[n] || (days[k].at || 0) > (days[n].at || 0))) days[n] = days[k]; delete days[k]; }
 const saveDays = () => store.set('att-days', days);
 let dkey = ymd(new Date());
 const dayRec = (make) => days[dkey] || (make ? (days[dkey] = { m: {} }) : { m: {} });
@@ -505,7 +508,7 @@ $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
 $('#dDate').onchange = () => { if ($('#dDate').value) { dkey = $('#dDate').value; renderDay(); } };
 
-// ===== 画面：集計（1・2学期の分＋数え始めからの記録。2Bの科人・総探は①授業の記録を優先し、無い時間だけ2Bの日から） =====
+// ===== 画面：集計（前の分＋数え始めからの記録。2Bの科人・総探は①授業の記録を優先し、無い時間だけ2Bの日から） =====
 // 2Bの科目（時間割の枠 → 単位）。財Ⅰは「財Ⅰ・マAB」「財Ⅰ・ビマ」の2枠で4単位（財Ⅰの人は2枠の合計で見る）
 const HR = {
   '財Ⅰ・マAB': 2, '財Ⅰ・ビマ': 2, '文学国': 3, '英語ｺﾐ': 3, '原価計算': 4, '家庭総': 2, '地理総': 2,
@@ -513,8 +516,16 @@ const HR = {
 };
 const HR_SUM = { '財Ⅰ（2枠の計）': { unit: 4, of: ['財Ⅰ・マAB', '財Ⅰ・ビマ'] } };
 const HR_MINE = { 科人: '2B', 総探: '2B総探' };   // ①授業でつけているもの
+// コース：前の分の「会計: 3 5 …」で会計コースの番号が分かれば、財Ⅰの人は「財Ⅰ（2枠の計）」だけ・流通の人は枠ごと（マーケ・ビマ）だけで判定する
+const kaikei = (no) => !!(base['会計'] && base['会計'][no]);
+function applies(subj, no) {
+  if (!base['会計']) return true;
+  if (HR_SUM[subj]) return kaikei(no);
+  if (subj.startsWith('財Ⅰ・')) return !kaikei(no);
+  return true;
+}
 let base = store.get('att-base', {});            // base['2A'|'2B総探'|'HR原価計算'][番号] = 回数
-let from = store.get('att-from', '2027-01-08');
+let from = store.get('att-from', '2026-12-03');   // 数え始め（2026-12-03 本人「やっぱり使い始めたい」）
 const lim = (unit) => Math.floor(unit * 35 / 3) + 1;   // この回数で未履修
 // 気をつける人＝1単位はあと5回・2単位はあと10回・3〜4単位はあと15回以内（2026-12-03 本人指示）
 function warnAt(unit) { return unit === 1 ? 5 : unit === 2 ? 10 : 15; }
@@ -550,13 +561,13 @@ function tallyHR(subj) {
 // まだ「まだ来ていない」のまま残っている日（欠課に数えている）
 function pendingDays() { return Object.entries(days).filter(([d, r]) => d >= from && Object.values(r.m).some((st) => st.s === '未')).map(([d]) => d).sort(); }
 let seg = 'mine', sMine = '2A', sHR = null;
-function rowsOf(t, n, unit) {
+function rowsOf(t, n, unit, ok) {
   const L = lim(unit); let h = '';
   for (let i = 1; i <= n; i++) {
-    const x = t[i] || blank(), left = L - x.all, c = left <= 0 ? 'over' : left <= warnAt(unit) ? 'warn' : '';
-    h += `<tr class="${c}"><td class="k">${i}</td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
+    const x = t[i] || blank(), left = L - x.all, on = !ok || ok(i), c = !on ? '' : left <= 0 ? 'over' : left <= warnAt(unit) ? 'warn' : '';
+    h += `<tr class="${c}"><td class="k">${i}</td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${!on ? '—' : left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
   }
-  return `<table class="tl"><tr><th>番号</th><th>1・2学期</th><th>3学期</th><th>計</th><th>あと</th><th>遅刻</th><th>早退</th></tr>${h}</table>`;
+  return `<table class="tl"><tr><th>番号</th><th>前の分</th><th>アプリ</th><th>計</th><th>あと</th><th>遅刻</th><th>早退</th></tr>${h}</table>`;
 }
 function watchOf(list) {   // [{no, label, all, left}]
   if (!list.length) return '<p class="note">気をつける人はいません。</p>';
@@ -567,7 +578,7 @@ function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
   const pend = pendingDays();
   const pendNote = pend.length ? `<p class="note">「まだ来ていない」のまま残っている日があります（欠課に数えています）：${pend.map((d) => jpDate(d)).join('、')}。2Bの日で来た限か欠席に直してください。</p>` : '';
-  const head = `<p class="note">${jpDate(from)}からの記録と、1・2学期の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
+  const head = `<p class="note">${jpDate(from)}からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
     for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
@@ -580,10 +591,10 @@ function renderSum() {
     const subs = Object.keys(HR).concat(Object.keys(HR_SUM)), list = [], warn = {};
     const unitOf = (s) => HR[s] || HR_SUM[s].unit;
     for (const s of subs) { const t = tallyHR(s), L = lim(unitOf(s)); warn[s] = 0;
-      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B']) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
     $('#sBody').innerHTML = head + pendNote + `<h3>気をつける人（全科目・1単位はあと5回・2単位は10回・3〜4単位は15回以内）</h3>${watchOf(list)}` +
       `<h3>科目ごと</h3><div class="chips">${subs.map((s) => `<button type="button" data-sh="${s}" class="${s === sHR ? 'on' : ''}">${s}${warn[s] ? `<i>${warn[s]}</i>` : ''}</button>`).join('')}</div>` +
-      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : ''}${HR_MINE[sHR] ? '①授業の記録があればそれ、無い時間は2Bの日から。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
+      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '①授業の記録があればそれ、無い時間は2Bの日から。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
   }
 }
 document.addEventListener('click', (e) => {
@@ -591,13 +602,14 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-sm]'); if (b) { sMine = b.dataset.sm; renderSum(); return; }
   const c = e.target.closest('[data-sh]'); if (c) { sHR = sHR === c.dataset.sh ? null : c.dataset.sh; renderSum(); }
 });
-// 1・2学期の分：「キー: 番号=回数 …」を1行ずつ（キー＝2A〜2D・2B総探・3C・HR＋2Bの科目名）
+// 前の分：「キー: 番号=回数 …」を1行ずつ（キー＝2A〜2D・2B総探・3C・HR＋2Bの科目名）
 function parseBase(txt) {
   const out = {}; let n = 0;
   for (const raw of txt.split('\n')) {
     const line = raw.trim(); if (!line) continue;
     const m = line.match(/^([^:：]+)[:：](.*)$/); if (!m) return { err: `読めない行：${line}` };
     const k = m[1].trim();
+    if (k === '会計') { out[k] = {}; for (const pr of m[2].trim().split(/\s+/).filter(Boolean)) { const q = pr.match(/^(\d+)(=\d+)?$/); if (!q) return { err: `読めない所：${pr}（会計コースの番号）` }; out[k][q[1]] = 1; } continue; }
     if (k.startsWith('HR') && HR_MINE[k.slice(2)]) return { err: `${k}は「${HR_MINE[k.slice(2)]}」で書いてください（自分の授業と同じ数）` };
     if (!CLASSES[k] && !(k.startsWith('HR') && HR[k.slice(2)])) return { err: `知らない名前：${k}` };
     out[k] = {};
@@ -608,7 +620,7 @@ function parseBase(txt) {
   }
   return { base: out, n };
 }
-const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => `${no}=${c}`).join(' ')}`).join('\n');
+const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' ? no : `${no}=${c}`).join(' ')}`).join('\n');
 
 // ===== 送る・取り直す（GAS＝スプレッドシートと授業カレンダー。送るのは番号と区分だけ） =====
 let gas = store.get('att-gas', '');
@@ -645,7 +657,7 @@ async function sync() {
     const j = await r.json(); if (!j.ok) throw new Error(j.error || '取り直せませんでした');
     if (j.events) store.set('att-cal', { events: j.events, at: Date.now() });
     for (const [k, v] of Object.entries(j.recs || {})) if (!queue['r:' + k] && (!recs[k] || (v.at || 0) > (recs[k].at || 0))) recs[k] = v;
-    for (const [k, v] of Object.entries(j.days || {})) if (!queue['d:' + k] && (!days[k] || (v.at || 0) > (days[k].at || 0))) days[k] = v;
+    for (const [k0, v] of Object.entries(j.days || {})) { const k = dayKey(k0); if (k && !queue['d:' + k] && (!days[k] || (v.at || 0) > (days[k].at || 0))) days[k] = v; }
     if (!queue.b && j.base && Object.keys(j.base).length) { base = j.base; store.set('att-base', base); }
     saveRecs(); saveDays();
     syncAt = Date.now(); store.set('att-sync', syncAt);
