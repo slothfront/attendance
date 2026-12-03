@@ -193,6 +193,10 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
   <label class="f" for="baseTxt">前の分の欠課（数え始めの前日まで・フジ子が用意した文を貼る）</label>
   <textarea id="baseTxt" placeholder="2A: 3=2 7=5&#10;2B総探: 12=1&#10;HR原価計算: 5=3"></textarea>
   <button class="sbtn" type="button" id="baseLoad">読み込む</button> <span id="baseMsg" class="note"></span>
+  <label class="f" for="dayTxt">2Bの前の日の記録（9/2〜11/18・フジ子が用意した文を貼る）</label>
+  <textarea id="dayTxt" placeholder="担任の前の日 2026-09-02〜2026-11-18&#10;2B: 10=1 …&#10;2026-09-02 {…}"></textarea>
+  <button class="sbtn" type="button" id="dayLoad">読み込む</button> <span id="dayMsg" class="note"></span>
+  <p class="note" style="margin:6px 0">読み込むと、その日の担任の記録が入り、2Bの前の分（上の欄の2B・HRの行）は1学期の分に入れ替わります。</p>
   <label class="f" for="gasUrl">記録を送る先（GASのURL）</label>
   <input type="url" id="gasUrl" placeholder="https://script.google.com/macros/s/…/exec">
   <p class="note" style="margin:6px 0">ここに貼ると、スマホ・iPad・PCで同じ記録になります。URLは人に教えないでください。</p>
@@ -472,6 +476,14 @@ function openSets() {
   $('#baseMsg').textContent = '';
   $('#baseLoad').onclick = () => { const r = parseBase($('#baseTxt').value); if (r.err) { $('#baseMsg').textContent = r.err; return; }
     base = r.base; store.set('att-base', base); dirty('b'); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderSum(); };
+  $('#dayTxt').value = ''; $('#dayMsg').textContent = '';
+  $('#dayLoad').onclick = () => { const r = parseDays($('#dayTxt').value); if (r.err) { $('#dayMsg').textContent = r.err; return; }
+    for (const k of Object.keys(base)) if (k === '2B' || k === '2B総探' || k.startsWith('HR')) delete base[k];
+    Object.assign(base, r.base); store.set('att-base', base); dirty('b');
+    const now = Date.now(); for (const [d, m] of Object.entries(r.days)) { days[d] = { at: now, m }; queue['d:' + d] = now; }
+    store.set('att-queue', queue); saveDays(); dirty('b');
+    $('#baseTxt').value = baseToText(); $('#dayTxt').value = '';
+    $('#dayMsg').textContent = `${r.nd}日（${jpDate(r.first)}〜${jpDate(r.last)}）を読み込みました。2Bの前の分は1学期の分にしました。`; renderDay(); renderSum(); };
   $('#gasUrl').value = gas;
   $('#gasUrl').onchange = () => { const v = $('#gasUrl').value.trim();
     if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) { $('#syncMsg').textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼ってください。'; return; }
@@ -491,16 +503,61 @@ const CLS = [
   ['地理総', 'ソフト活用', '数学Ａ', '原価計算', '総探', 'LHR'],
   ['体育', '英語ｺﾐ', '家庭総', '財Ⅰ・ビマ', 'ソフト活用', '文学国'],
 ];
-// その日だけの2Bの時間割（授業変更・行事・祝日。本人に聞いた分）。null＝2Bの授業なし
+// その日だけの2Bの時間割（休校・行事・短縮7限・中間考査・授業変更。2学期の日別時間割＝sub-brain b2_timetable_2026_2.json から
+// attendance_days.py --day-tt で作る。いつもの時間割と違う日だけ）。null＝2Bの授業なし
 const DAY_TT = {
-  '2026-11-19': ['ソフト活用', '数学Ａ', '原価計算', '総探'],   // 木②〜⑤を1〜4限に・5・6限は80周年記念講演
-  '2026-11-23': null,                                          // 勤労感謝の日
-  '2026-11-25': ['原価計算', '保健', '財Ⅰ・マAB', 'ソフト活用', '英語ｺﾐ', '地理総'],   // 4限 科人→ソフト活用・6限 文学国→地理総
-  '2026-11-30': ['財Ⅰ・マAB', '家庭総', '英語ｺﾐ', '原価計算', '家庭総', '地理総'],     // 2限 文学国→家庭総
+  '2026-09-02': ["原価計算", "保健", "財Ⅰ・マAB", "科人"],
+  '2026-09-03': ["数学Ａ", "原価計算", "総探", "LHR"],
+  '2026-09-04': ["体育", "英語ｺﾐ", "家庭総", "財Ⅰ・ビマ"],
+  '2026-09-07': null,
+  '2026-09-08': null,
+  '2026-09-10': ["地理総", "ソフト活用", "数学Ａ", "原価計算", "総探", "科目選択説明会"],
+  '2026-09-15': ["ソフト活用", "英語ｺﾐ", "数学Ａ", "財Ⅰ・ビマ", "体育", "原価計算"],
+  '2026-09-16': ["原価計算", "保健", "財Ⅰ・マAB", "科人", "科人", "文学国"],
+  '2026-09-17': ["地理総", "ソフト活用", "数学Ａ", "原価計算", "体育祭予行", "体育祭予行"],
+  '2026-09-18': null,
+  '2026-09-21': null,
+  '2026-09-22': null,
+  '2026-09-23': null,
+  '2026-09-24': null,
+  '2026-09-25': null,
+  '2026-09-30': ["原価計算", "保健", "財Ⅰ・マAB", "結団式", "放課", "放課"],
+  '2026-10-01': null,
+  '2026-10-02': null,
+  '2026-10-05': null,
+  '2026-10-06': null,
+  '2026-10-08': ["地理総", "ソフト活用", "数学Ａ", "原価計算", "総探", "LHR", "文学国"],
+  '2026-10-09': ["体育", "英語ｺﾐ", "家庭総", "財Ⅰ・ビマ", "ソフト活用", "文学国", "ソフト活用"],
+  '2026-10-12': null,
+  '2026-10-13': ["ソフト活用", "科人", "数学Ａ", "財Ⅰ・ビマ", "体育", "原価計算", "財Ⅰ・ビマ"],
+  '2026-10-14': ["原価計算", "保健", "財Ⅰ・マAB", "科人", "英語ｺﾐ", "文学国", "地理総"],
+  '2026-10-15': ["財Ⅰ・マAB", "文学国", "英語ｺﾐ", "原価計算", "家庭総", "地理総", "文学国"],
+  '2026-10-19': ["数学Ａ", "地理総", "原価計算"],
+  '2026-10-20': ["英語ｺﾐ", "ソフト活用"],
+  '2026-10-21': ["科人", "文学国", "財Ⅰ・マAB"],
+  '2026-10-22': ["科人", "ソフト活用", "数学Ａ", "原価計算", "進路ガイダンス", "進路ガイダンス"],
+  '2026-10-29': null,
+  '2026-10-30': null,
+  '2026-11-02': null,
+  '2026-11-03': null,
+  '2026-11-04': ["財Ⅰ・マAB", "文学国", "英語ｺﾐ", "原価計算", "科人", "地理総"],
+  '2026-11-05': ["地理総", "ソフト活用", "数学Ａ", "原価計算", "職業適性検査", "LHR"],
+  '2026-11-09': ["財Ⅰ・マAB", "地理総", "英語ｺﾐ", "原価計算", "家庭総", "地理総"],
+  '2026-11-10': ["ソフト活用", "家庭総", "数学Ａ", "財Ⅰ・ビマ", "体育", "原価計算"],
+  '2026-11-12': ["原価計算", "ソフト活用", "科人", "文学国", "総探", "SPI"],
+  '2026-11-17': ["ソフト活用", "地理総", "数学Ａ", "財Ⅰ・ビマ", "体育", "原価計算"],
+  '2026-11-19': ["ソフト活用", "数学Ａ", "原価計算", "総探", "創立80周年記念講演", "創立80周年記念講演"],
+  '2026-11-23': null,
+  '2026-11-25': ["原価計算", "保健", "財Ⅰ・マAB", "ソフト活用", "英語ｺﾐ", "地理総"],
+  '2026-11-26': ["地理総", "ソフト活用", "数学Ａ", "原価計算", "総探", "生徒会役員選挙"],
+  '2026-11-30': ["財Ⅰ・マAB", "家庭総", "英語ｺﾐ", "原価計算", "家庭総", "地理総"],
 };
 // 担任の前の日をまとめて入れる（2026-12-03 本人「アプリで一気に入れたい」）。2Bの前の分は11/18まで＝担任の記録は11/19から数える
 const DFILL = '2026-11-19';
-const dayFrom = () => DFILL < from ? DFILL : from;
+// 担任の記録を数える始め（2026-12-03 本人「11月18日以前もアプリに入れてしまいたい」→I1）。9/2〜11/18は設定の「2Bの前の日の記録」で入れる
+// （その読み込みで2Bの前の分も1学期だけに入れ替わる。読み込む前はこの日より前の担任の記録が無いので、前の分と2重にはならない）
+const DCOUNT = '2026-09-02';
+const dayFrom = () => DCOUNT < from ? DCOUNT : from;
 const WHOLE = ['欠', '公', '停', '忌'];
 const DCODE_NAME = Object.assign({ 未: 'まだ' }, CODE_NAME);
 // days[日付] = { at, m: { 番号: { s: 欠|未|遅|公|停|忌|'', in: 来た限, out: 帰った限, fix: { 限: 区分 } } } }
@@ -786,6 +843,25 @@ function parseBase(txt) {
     }
   }
   return { base: out, n };
+}
+// 2Bの前の日の記録：「担任の前の日 …」の見出し・2Bの前の分の行（2B・2B総探・HR＋科目）・「日付 {番号: 一日の記録}」の行
+function parseDays(txt) {
+  const d = {}, b = {}; let nd = 0;
+  for (const raw of txt.split('\n')) {
+    const line = raw.trim(); if (!line || line.startsWith('担任の前の日')) continue;
+    const m = line.match(/^(\d{4}-\d{2}-\d{2})\s+(\{.*\})$/);
+    if (m) {
+      let o; try { o = JSON.parse(m[2]); } catch (e) { return { err: `読めない行：${line.slice(0, 24)}…` }; }
+      if (m[1] < DCOUNT || m[1] >= DFILL) return { err: `${jpDate(m[1])}はここでは読み込めません（9/2〜11/18だけ）` };
+      for (const [no, st] of Object.entries(o)) if (!/^\d{1,2}$/.test(no) || typeof st !== 'object') return { err: `読めない所：${m[1]} ${no}` };
+      d[m[1]] = o; nd++; continue;
+    }
+    const r = parseBase(line); if (r.err) return r;
+    for (const k in r.base) { if (!(k === '2B' || k === '2B総探' || k.startsWith('HR'))) return { err: `${k}はここでは読み込めません（2Bの分だけ）` }; b[k] = r.base[k]; }
+  }
+  if (!nd) return { err: '日ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
+  const ks = Object.keys(d).sort();
+  return { days: d, base: b, nd, first: ks[0], last: ks[ks.length - 1] };
 }
 const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' ? no : `${no}=${c}`).join(' ')}`).join('\n');
 
