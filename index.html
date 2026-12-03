@@ -63,6 +63,8 @@ table.sz input{width:90px}
 .dnav{display:flex;align-items:center;gap:6px}
 .dnav button{border:2px solid var(--ink);background:#fff;border-radius:6px;width:40px;height:36px;font-weight:900;font-size:18px;cursor:pointer}
 .dnav input{width:auto;padding:5px 8px;font-size:15px;font-weight:700}
+.dnav button.today{width:auto;padding:0 12px;font-size:14px;background:var(--ink);color:#fff}
+.pill.today{background:var(--ink);color:#fff}
 .tt{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 12px 0}
 @media(min-width:600px){.tt{grid-template-columns:repeat(6,1fr)}}
 .tt div{background:var(--sky);border-radius:6px;padding:5px 6px;font-size:12px;font-weight:700;line-height:1.35}
@@ -132,14 +134,14 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
 <div class="wrap">
 <section id="tab-class">
   <header>
-    <div class="row"><small id="when"></small><span><button class="pill" id="chgBtn" type="button">クラスを変える</button> <button class="icon" id="setBtn" type="button" aria-label="設定">設定</button></span></div>
+    <div class="row"><small id="when"></small><span><button class="pill today" id="todayBtn" type="button" hidden>今日</button> <button class="pill" id="chgBtn" type="button">クラスを変える</button> <button class="icon" id="setBtn" type="button" aria-label="設定">設定</button></span></div>
     <h1 id="ttl"></h1>
   </header>
   <div id="body"></div>
 </section>
 <section id="tab-day" hidden>
   <header>
-    <div class="row"><div class="dnav"><button type="button" id="dPrev" aria-label="前の日">‹</button><input type="date" id="dDate" aria-label="日付"><button type="button" id="dNext" aria-label="次の日">›</button></div><button class="icon" type="button" data-set>設定</button></div>
+    <div class="row"><div class="dnav"><button type="button" id="dPrev" aria-label="前の日">‹</button><input type="date" id="dDate" aria-label="日付"><button type="button" id="dNext" aria-label="次の日">›</button><button type="button" id="dToday" class="today" hidden>今日</button></div><button class="icon" type="button" data-set>設定</button></div>
     <h1 id="dTtl">担任</h1>
   </header>
   <div id="dBody"></div>
@@ -304,7 +306,8 @@ let cur = null, picked = false;   // { date, p, cls }・picked＝「クラスを
 const $ = (s) => document.querySelector(s);
 const keyOf = (c) => `${c.date}|${c.p}|${c.cls}`;
 function renderClass() {
-  $('#chgBtn').hidden = !!fill;   // 前の授業を入れている間は「クラスを変える」を出さない（一覧から選ぶ）
+  $('#chgBtn').hidden = !!fill;
+  $('#todayBtn').hidden = !(picked || fill);   // 前の授業を入れている間は「クラスを変える」を出さない（一覧から選ぶ）
   if (!cur) {
     $('#when').textContent = jpDate(ymd(new Date()));
     $('#ttl').textContent = '今日は授業がありません';
@@ -467,6 +470,7 @@ function openPick() {
   openSheet('pick');
 }
 $('#chgBtn').onclick = openPick;
+$('#todayBtn').onclick = () => { if (fill) fillEnd(); else { picked = false; cur = autoPick(); renderClass(); } scrollTo(0, 0); };
 function openSets() {
   $('#szT').innerHTML = Object.keys(CLASSES).map((c) => `<tr><td>${CLASSES[c].label || c} ${CLASSES[c].subj}</td><td><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td></tr>`).join('');
   $('#szT').onchange = (e) => { const c = e.target.dataset.sz; const v = Number(e.target.value); if (c && v >= 1 && v <= 45) { sizes[c] = v; store.set('att-sizes', sizes); renderClass(); } };
@@ -612,6 +616,7 @@ function renderDay() {
   $('#dDate').value = dkey;
   const ps = dayPeriods(dkey), r = dayRec(), n = sizes['2B'];
   $('#dTtl').textContent = `2B ${jpDate(dkey)}`;
+  $('#dToday').hidden = dkey === ymd(new Date()) && !dfill;
   const DL = dfill ? dfillList() : [], di = DL.indexOf(dkey);
   const dbar = dfill ? `<div class="fbar"><button class="nv" type="button" id="dfPrev" aria-label="前の日"${di <= 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="dfList">${DL.filter((k) => days[k] && days[k].at).length}／${DL.length}日 入れた<small>一覧から選ぶ</small></button><button class="nv" type="button" id="dfNext" aria-label="次の日"${di >= DL.length - 1 ? ' disabled' : ''}>›</button></div>` : '';
   if (dfill) $('#dTtl').innerHTML = `2B ${jpDate(dkey)}${di >= 0 && r.at ? '<span class="fdone">入れた</span>' : ''}`;
@@ -727,6 +732,8 @@ function openDay(no) {
     setDay(dno, { fix }); };
   openSheet('dmark');
 }
+// 今日へ戻る（2026-12-03 本人「過去を見ているページから今日にスキップするボタンが欲しい」）
+$('#dToday').onclick = () => { if (dfill) dfEnd(); else { dkey = ymd(new Date()); renderDay(); } scrollTo(0, 0); };
 const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); d.setDate(d.getDate() + n); dkey = ymd(d); renderDay(); };
 $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
