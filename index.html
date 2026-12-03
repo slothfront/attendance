@@ -508,7 +508,8 @@ const CLS = [
   ['体育', '英語ｺﾐ', '家庭総', '財Ⅰ・ビマ', 'ソフト活用', '文学国'],
 ];
 // その日だけの2Bの時間割（休校・行事・短縮7限・中間考査・授業変更。2学期の日別時間割＝sub-brain b2_timetable_2026_2.json から
-// attendance_days.py --day-tt で作る。いつもの時間割と違う日だけ）。null＝2Bの授業なし
+// attendance_days.py --day-tt で作る。いつもの時間割と違う日だけ。9/2〜12/23）。null＝2Bの授業なし。
+// 「科目＠流通」＝そのコースの人だけ数える（期末考査③ 3限のマーケティング＝流通だけ・会計は考査なし）
 const DAY_TT = {
   '2026-09-02': ["原価計算", "保健", "財Ⅰ・マAB", "科人"],
   '2026-09-03': ["数学Ａ", "原価計算", "総探", "LHR"],
@@ -555,6 +556,19 @@ const DAY_TT = {
   '2026-11-25': ["原価計算", "保健", "財Ⅰ・マAB", "ソフト活用", "英語ｺﾐ", "地理総"],
   '2026-11-26': ["地理総", "ソフト活用", "数学Ａ", "原価計算", "総探", "生徒会役員選挙"],
   '2026-11-30': ["財Ⅰ・マAB", "家庭総", "英語ｺﾐ", "原価計算", "家庭総", "地理総"],
+  '2026-12-07': ["家庭総", "財Ⅰ・ビマ", "数学Ａ"],
+  '2026-12-08': ["原価計算", "地理総", "英語ｺﾐ"],
+  '2026-12-09': ["文学国", "保健", "財Ⅰ・マAB＠流通"],
+  '2026-12-10': ["科人", "ソフト活用"],
+  '2026-12-11': ["答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）"],
+  '2026-12-14': ["答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）"],
+  '2026-12-15': ["答案指導（科目未定）", "答案指導（科目未定）", "答案指導（科目未定）", "薬物乱用防止教室"],
+  '2026-12-16': null,
+  '2026-12-17': null,
+  '2026-12-18': null,
+  '2026-12-21': null,
+  '2026-12-22': null,
+  '2026-12-23': ["終業式", "LHR"],
 };
 // 担任の前の日をまとめて入れる（2026-12-03 本人「アプリで一気に入れたい」）。2Bの前の分は11/18まで＝担任の記録は11/19から数える
 const DFILL = '2026-11-19';
@@ -573,7 +587,7 @@ const saveDays = () => store.set('att-days', days);
 let dkey = ymd(new Date());
 const dayRec = (make) => days[dkey] || (make ? (days[dkey] = { m: {} }) : { m: {} });
 function dayPeriods(key) {
-  if (key in DAY_TT) return (DAY_TT[key] || []).map((s, i) => ({ p: i + 1, s }));
+  if (key in DAY_TT) return (DAY_TT[key] || []).map((x, i) => { const [s, only] = x.split('＠'); return only ? { p: i + 1, s, only } : { p: i + 1, s }; });
   const dow = new Date(key + 'T00:00').getDay() - 1, plan = PLANS[planOf(key)] || PLANS.normal;
   return (CLS[dow] || []).map((s, i) => ({ p: i + 1, s })).filter((x) => plan[x.p]);
 }
@@ -623,7 +637,7 @@ function renderDay() {
   if (!ps.length) { $('#dBody').innerHTML = dbar + '<p class="empty">この日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>' + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
   const plan = PLANS[planOf(dkey)] || PLANS.normal, now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   const isToday = dkey === ymd(now);
-  const tt = ps.map(({ p, s }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}</div>`).join('');
+  const tt = ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
   let tiles = '';
   for (let i = 1; i <= n; i++) {
     const t = tileOf(r.m[i]);
@@ -781,7 +795,7 @@ function dayTally(subj, t, ok) {
     const ps = dayPeriods(d).filter((x) => x.s === subj && ok(d, x.p)); if (!ps.length) continue;
     for (const [no, st] of Object.entries(r.m)) {
       const pc = perCodes(st, ps);
-      for (const { p } of ps) { const c = pc[p]; if (COUNTS.includes(c) || c === '未') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); }
+      for (const { p, only } of ps) { if (only === '流通' && kaikei(Number(no))) continue; const c = pc[p]; if (COUNTS.includes(c) || c === '未') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); }
     }
   }
   return t;
