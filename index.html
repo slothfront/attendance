@@ -74,6 +74,8 @@ input[type=date],input[type=number],input[type=url]{font:inherit;font-size:16px;
 table.sz{border-collapse:collapse;width:100%}
 table.sz td{padding:6px 4px;border-bottom:1px solid var(--line);font-weight:700}
 table.sz input{width:90px}
+table.sz input.gap{width:100%;min-width:110px}
+table.sz .gl{display:block;font-size:11px;color:var(--mute);font-weight:700;margin-top:2px}
 .c.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
 .c.遅早{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
 .dnav{display:flex;align-items:center;gap:6px}
@@ -352,6 +354,7 @@ function renderClass() {
   $('#ttl').innerHTML = `<span class="num">${C.label || cur.cls}</span> ${C.name}`;
   let tiles = '';
   for (let i = 1; i <= sizes[cur.cls]; i++) {
+    if (!shown(cur.cls, i)) continue;
     const code = r.m[i] || '', left = lim - (ab[i] || 0);
     const warn = left <= 0 ? '<b class="over">未履修</b>' : left <= warnAt(C.unit) ? `<b>あと${left}回</b>` : '';
     tiles += `<button class="c ${code}" type="button" data-no="${i}" aria-label="${i}番 ${code ? CODE_NAME[code] : '出席'}">${i}${code ? `<s>${code}</s>` : ''}${warn}</button>`;
@@ -612,15 +615,23 @@ function openPick(preset, swap) {
 $('#chgBtn').onclick = () => openPick();
 $('#todayBtn').onclick = () => { if (fill) fillEnd(); else { picked = false; cur = autoPick(); renderClass(); } scrollTo(0, 0); };
 function openSets() {
-  $('#szT').innerHTML = Object.keys(CLASSES).map((c) => `<tr><td>${CLASSES[c].label || c} ${CLASSES[c].subj}</td><td><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td></tr>`).join('');
-  $('#szT').onchange = (e) => { const c = e.target.dataset.sz; const v = Number(e.target.value); if (c && v >= 1 && v <= 45) { sizes[c] = v; store.set('att-sizes', sizes); renderClass(); } };
+  $('#szT').innerHTML = Object.keys(CLASSES).filter((c) => c !== '2B総探').map((c) => `<tr><td>${CLASSES[c].label || c} ${CLASSES[c].subj}${c === '2B' ? '<span class="gl">担任・総探も</span>' : ''}</td><td><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td>` +
+    `<td><input class="gap" type="text" inputmode="numeric" data-gap="${c}" placeholder="なし" value="${Object.keys(base[gapKey(c)] || {}).join(' ')}"><span class="gl">欠番（例 17 23）</span></td></tr>`).join('');
+  $('#szT').onchange = (e) => {
+    const g = e.target.dataset.gap;
+    if (g) { const nos = e.target.value.split(/[\s,、.。]+/).filter((x) => /^\d{1,2}$/.test(x)); const k = gapKey(g);
+      if (nos.length) base[k] = Object.fromEntries(nos.map((n) => [String(Number(n)), 1])); else delete base[k];
+      if (g === '2B') sizes['2B総探'] = sizes['2B'];
+      e.target.value = nos.map(Number).join(' '); store.set('att-base', base); dirty('b'); $('#baseTxt').value = baseToText(); renderClass(); renderDay(); renderSum(); return; }
+    const c = e.target.dataset.sz; const v = Number(e.target.value); if (c && v >= 1 && v <= 45) { sizes[c] = v; if (c === '2B') sizes['2B総探'] = v; store.set('att-sizes', sizes); renderClass(); renderDay(); } };
   $('#fromDate').value = from;
   $('#fromDate').onchange = () => { if ($('#fromDate').value) { from = $('#fromDate').value; store.set('att-from', from); renderSum(); } };
   $('#baseTxt').value = baseToText();
   $('#baseMsg').textContent = '';
   $('#baseLoad').onclick = () => { if (isPast($('#baseTxt').value)) { loadPast($('#baseTxt').value, '#baseMsg'); return; }
     const r = parseBase($('#baseTxt').value); if (r.err) { $('#baseMsg').textContent = r.err; return; }
-    base = r.base; store.set('att-base', base); dirty('b'); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderSum(); };
+    for (const k of Object.keys(base)) if (k.startsWith('欠番') && !(k in r.base)) r.base[k] = base[k];   // 文に書いていない欠番は残す
+    base = r.base; store.set('att-base', base); dirty('b'); $('#baseTxt').value = baseToText(); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderDay(); renderSum(); };
   $('#dayTxt').value = ''; $('#dayMsg').textContent = '';
   $('#dayLoad').onclick = () => loadPast($('#dayTxt').value, '#dayMsg');
   $('#gasUrl').value = gas;
@@ -811,6 +822,7 @@ function renderDay() {
   const tt = ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
   let tiles = '';
   for (let i = 1; i <= n; i++) {
+    if (!shown('2B', i)) continue;
     const t = tileOf(r.m[i]);
     tiles += `<button class="c ${t.cls}" type="button" data-no="${i}" aria-label="${i}番 ${t.tag || '出席'}">${i}${t.tag ? `<s>${t.tag}</s>` : ''}</button>`;
   }
@@ -981,9 +993,10 @@ function tallyHR(subj) {
 // まだ「まだ来ていない」のまま残っている日（欠課に数えている）
 function pendingDays() { return Object.entries(days).filter(([d, r]) => d >= dayFrom() && Object.values(r.m).some((st) => st.s === '未' || (st.s === '遅' && !st.in))).map(([d]) => d).sort(); }
 let seg = 'mine', sMine = '2A', sHR = null;
-function rowsOf(t, n, unit, ok) {
+function rowsOf(t, n, unit, ok, cls) {
   const L = lim(unit); let h = '';
   for (let i = 1; i <= n; i++) {
+    if (cls && !shown(cls, i)) continue;
     const x = t[i] || blank(), left = L - x.all, on = !ok || ok(i), c = !on ? '' : left <= 0 ? 'over' : left <= warnAt(unit) ? 'warn' : '';
     h += `<tr class="${c}"><td class="k">${i}</td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${!on ? '—' : left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
   }
@@ -1002,19 +1015,19 @@ function renderSum() {
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
     for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
-      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(CLASSES[c].unit) && Number(no) <= sizes[c]) { warn[c]++; if (c === sMine) list.push({ no: Number(no), label: '', all: t[no].all, left }); } } }
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(CLASSES[c].unit) && Number(no) <= sizes[c] && shown(c, Number(no))) { warn[c]++; if (c === sMine) list.push({ no: Number(no), label: '', all: t[no].all, left }); } } }
     const C = CLASSES[sMine];
     $('#sBody').innerHTML = `<div class="chips">${all.map((c) => `<button type="button" data-sm="${c}" class="${c === sMine ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${warn[c] ? `<i>${warn[c]}</i>` : ''}</button>`).join('')}</div>` +
       head + `<p class="note">${C.name}：${C.unit}単位＝${C.unit * 35}回・${lim(C.unit)}回目で未履修。あと${warnAt(C.unit)}回から気をつける人に出す。${HR_ONLY.includes(sMine) ? '2Bは授業の画面ではつけず、「担任」のタブの記録で数える。' : ''}</p>` + pendNote +
-      `<h3>気をつける人（あと${warnAt(C.unit)}回以内）</h3>${watchOf(list)}<h3>全員</h3>${rowsOf(tallyMine(sMine), sizes[sMine], C.unit)}`;
+      `<h3>気をつける人（あと${warnAt(C.unit)}回以内）</h3>${watchOf(list)}<h3>全員</h3>${rowsOf(tallyMine(sMine), sizes[sMine], C.unit, null, sMine)}`;
   } else {
     const subs = Object.keys(HR).concat(Object.keys(HR_SUM)), list = [], warn = {};
     const unitOf = (s) => HR[s] || HR_SUM[s].unit;
     for (const s of subs) { const t = tallyHR(s), L = lim(unitOf(s)); warn[s] = 0;
-      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && shown('2B', Number(no)) && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
     $('#sBody').innerHTML = head + pendNote + `<h3>気をつける人（全科目・1単位はあと5回・2単位は10回・3〜4単位は15回以内）</h3>${watchOf(list)}` +
       `<h3>科目ごと</h3><div class="chips">${subs.map((s) => `<button type="button" data-sh="${s}" class="${s === sHR ? 'on' : ''}">${s}${warn[s] ? `<i>${warn[s]}</i>` : ''}</button>`).join('')}</div>` +
-      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '自分の授業だが、2Bは「担任」のタブの記録で数える。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no))}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
+      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '自分の授業だが、2Bは「担任」のタブの記録で数える。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no), '2B')}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
   }
 }
 document.addEventListener('click', (e) => {
@@ -1056,12 +1069,17 @@ function normRecs() {
   return moved;
 }
 // 前の分：「キー: 番号=回数 …」を1行ずつ（キー＝2A〜2D・2B総探・3C・HR＋2Bの科目名）
+// 欠番（2026-12-04 本人「欠番を登録して画面に表示しないようにしたい」）：前の分の「欠番2A: 17 23」として持つ（置き場に送られ、どの端末でも同じ）。
+// 2Bの欠番は担任・2B科人・2B総探に共通。欠番の番号は、番号のタイル・集計の表・気をつける人に出さない
+const gapKey = (cls) => '欠番' + (cls === '2B総探' ? '2B' : cls);
+const shown = (cls, no) => !(base[gapKey(cls)] || {})[no];
 function parseBase(txt) {
   const out = {}; let n = 0;
   for (const raw of txt.split('\n')) {
     const line = raw.trim(); if (!line) continue;
     const m = line.match(/^([^:：]+)[:：](.*)$/); if (!m) return { err: `読めない行：${line}` };
     const k = m[1].trim();
+    if (k.startsWith('欠番') && CLASSES[k.slice(2)]) { out[k] = {}; for (const pr of m[2].trim().split(/[\s,、]+/).filter(Boolean)) { const q = pr.match(/^(\d+)$/); if (!q) return { err: `読めない所：${pr}（欠番の番号）` }; out[k][q[1]] = 1; } continue; }
     if (k === '会計') { out[k] = {}; for (const pr of m[2].trim().split(/\s+/).filter(Boolean)) { const q = pr.match(/^(\d+)(=\d+)?$/); if (!q) return { err: `読めない所：${pr}（会計コースの番号）` }; out[k][q[1]] = 1; } continue; }
     if (k.startsWith('HR') && HR_MINE[k.slice(2)]) return { err: `${k}は「${HR_MINE[k.slice(2)]}」で書いてください（自分の授業と同じ数）` };
     if (!CLASSES[k] && !(k.startsWith('HR') && HR[k.slice(2)])) return { err: `知らない名前：${k}` };
@@ -1104,7 +1122,7 @@ function parseDays(txt) {
   if (!nd && !nr) return { err: '日ごと・授業ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
   return { days: d, recs: r, base: b, nd, nr, ver };
 }
-const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' ? no : `${no}=${c}`).join(' ')}`).join('\n');
+const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' || k.startsWith('欠番') ? no : `${no}=${c}`).join(' ')}`).join('\n');
 
 // ===== 送る・取り直す（GAS＝スプレッドシートと授業カレンダー。送るのは番号と区分だけ） =====
 let gas = store.get('att-gas', '');
