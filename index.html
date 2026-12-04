@@ -358,7 +358,7 @@ function renderClass() {
   }
   const cnt = {}; Object.values(r.m).forEach((v) => cnt[v] = (cnt[v] || 0) + 1);
   const sum = CODES.filter((k) => cnt[k]).map((k) => `<span>${CODE_NAME[k]} ${cnt[k]}</span>`).join('');
-  const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
+  const done = isImp(r) ? '前の記録から入れた授業です（押すと直せます）。' : r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
   if (fill) {
     const L = fillList(fill), i = fillIdx(), n = L.filter((x) => recs[keyOf(x)] && recs[keyOf(x)].at).length;
     $('#when').textContent = `前の授業を入れる　${i + 1}／${L.length}回目`;
@@ -628,7 +628,7 @@ function openSets() {
     Object.assign(base, r.base); store.set('att-base', base);
     const now = Date.now(); let kept = 0;
     for (const [d, m] of Object.entries(r.days)) { days[d] = { at: now, m }; queue['d:' + d] = now; }
-    for (const [k, m] of Object.entries(r.recs)) { if (recs[k] && recs[k].at && recs[k].src !== 'imp') { kept++; continue; } recs[k] = { at: now, m, src: 'imp' }; queue['r:' + k] = now; }
+    for (const [k, m] of Object.entries(r.recs)) { if (recs[k] && recs[k].at && !isImp(recs[k])) { kept++; continue; } recs[k] = { at: IMP_AT + r.ver * 1000, m }; queue['r:' + k] = now; }
     store.set('att-queue', queue); saveDays(); saveRecs(); dirty('b');
     $('#baseTxt').value = baseToText(); $('#dayTxt').value = '';
     $('#dayMsg').textContent = [r.nd ? `2Bの${r.nd}日` : '', r.nr ? `授業${r.nr - kept}回` : ''].filter(Boolean).join('・') + 'を読み込みました。前の分は1学期の分にしました。' + (kept ? `アプリでつけてあった${kept}回はそのままにしました。` : ''); renderClass(); renderDay(); renderSum(); };
@@ -1050,10 +1050,15 @@ function parseBase(txt) {
   return { base: out, n };
 }
 // 前の記録（2学期）：見出し・前の分の行・「日付 {番号: 一日の記録}」（2Bの担任）・「日付|限|クラス {番号: 区分}」（自分の授業）
+// 読み込んだ授業の記録の時刻＝ 12/1 0:00 ＋ 版×1秒（本当の時刻ではなく印）。自分で直した授業は今の時刻になるので、
+// 貼り直しでは「印の時刻（12/1 0:00〜1時間）」の授業だけを上書きし、自分で直した授業・アプリでつけた授業は残す（置き場と往復しても見分けられる）
+const IMP_AT = Date.parse('2026-12-01T00:00:00+09:00');
+const isImp = (r) => r && r.at >= IMP_AT && r.at < IMP_AT + 3600000;
 function parseDays(txt) {
-  const d = {}, r = {}, b = {}; let nd = 0, nr = 0;
+  const d = {}, r = {}, b = {}; let nd = 0, nr = 0, ver = 1;
   for (const raw of txt.split('\n')) {
-    const line = raw.trim(); if (!line || line.startsWith('担任の前の日') || line.startsWith('前の記録')) continue;
+    const line = raw.trim(); if (!line || line.startsWith('担任の前の日')) continue;
+    if (line.startsWith('前の記録')) { const v = line.match(/第(\d+)版/); if (v) ver = Number(v[1]); continue; }
     let m = line.match(/^(\d{4}-\d{2}-\d{2})\|(\d)\|([^\s|]+)\s+(\{.*\})$/);
     if (m) {
       let o; try { o = JSON.parse(m[4]); } catch (e) { return { err: `読めない行：${line.slice(0, 24)}…` }; }
@@ -1073,7 +1078,7 @@ function parseDays(txt) {
     for (const k in q.base) { if (k === '会計') return { err: '会計の行はここでは読み込めません（上の「前の分の欠課」へ）' }; b[k] = q.base[k]; }
   }
   if (!nd && !nr) return { err: '日ごと・授業ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
-  return { days: d, recs: r, base: b, nd, nr };
+  return { days: d, recs: r, base: b, nd, nr, ver };
 }
 const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' ? no : `${no}=${c}`).join(' ')}`).join('\n');
 
