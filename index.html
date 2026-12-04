@@ -46,6 +46,22 @@ nav.tabs button[aria-selected=true]{background:var(--ink);color:#fff}
 section[hidden]{display:none}
 .sheet{position:fixed;inset:0;background:rgba(14,27,43,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet[hidden]{display:none}
+.cvnav{display:flex;align-items:center;justify-content:space-between;margin:6px 0 8px}
+.cvnav button{border:2px solid var(--ink);background:#fff;border-radius:8px;width:52px;height:44px;font-weight:900;font-size:22px;cursor:pointer}
+.cvnav b{font-size:18px}
+.cvg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.cvg .h{font-size:12px;font-weight:800;color:var(--mute);text-align:center}
+.cvg .d{min-height:64px;border-radius:8px;background:#f4f6f9;padding:4px;display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:var(--mute);border:0;text-align:left;cursor:pointer}
+.cvg .d.x{background:transparent;cursor:default}
+.cvg .d.t{outline:2px solid var(--ink)}
+.cvg .d.has{background:var(--sky);color:var(--ink)}
+.cvg .d button,.cvg .d .lb{border:0;border-radius:6px;background:#fff;padding:5px 3px;font-weight:900;font-size:12px;cursor:pointer;line-height:1.15;color:var(--ink);text-align:center}
+.cvg .d button.ab{background:var(--blue);color:#fff}
+.cvg .d button.ok{background:var(--ink);color:#fff}
+.cvg .d button.now{outline:3px solid var(--yellow,#FFC81E)}
+.cvg .d button small{display:block;font-weight:700;font-size:10px}
+.dnav button.dcal{width:auto;padding:0 10px;font-size:15px}
+#cvAdd[hidden]{display:none}
 .panel{background:#fff;width:100%;max-width:560px;border-radius:12px 12px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:85vh;overflow:auto}
 .panel h2{margin:0 0 10px;font-size:18px;font-weight:900}
 .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -141,7 +157,7 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
 </section>
 <section id="tab-day" hidden>
   <header>
-    <div class="row"><div class="dnav"><button type="button" id="dPrev" aria-label="前の日">‹</button><input type="date" id="dDate" aria-label="日付"><button type="button" id="dNext" aria-label="次の日">›</button><button type="button" id="dToday" class="today" hidden>今日</button></div><button class="icon" type="button" data-set>設定</button></div>
+    <div class="row"><div class="dnav"><button type="button" id="dPrev" aria-label="前の日">‹</button><input type="date" id="dDate" aria-label="日付" hidden><button type="button" id="dCal" class="dcal" aria-label="カレンダーから選ぶ"></button><button type="button" id="dNext" aria-label="次の日">›</button><button type="button" id="dToday" class="today" hidden>今日</button></div><button class="icon" type="button" data-set>設定</button></div>
     <h1 id="dTtl">担任</h1>
   </header>
   <div id="dBody"></div>
@@ -179,6 +195,14 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
   <button class="big" type="button" id="pOk" style="width:100%;margin:16px 0 0">この時間をつける</button>
   <button class="close" type="button" data-close>閉じる</button>
 </div></div>
+<div class="sheet" id="calv" hidden><div class="panel" role="dialog" aria-labelledby="cvH">
+  <h2 id="cvH"></h2>
+  <div class="cvnav"><button type="button" id="cvPrev" aria-label="前の月">‹</button><b id="cvMon"></b><button type="button" id="cvNext" aria-label="次の月">›</button></div>
+  <div class="cvg" id="cvGrid"></div>
+  <p class="note" id="cvNote"></p>
+  <button class="sub" type="button" id="cvAdd" hidden>授業を足す（カレンダーに無い授業）</button>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
 <div class="sheet" id="flist" hidden><div class="panel" role="dialog" aria-labelledby="flH">
   <h2 id="flH"></h2>
   <div class="flist" id="flBody"></div>
@@ -195,10 +219,10 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
   <label class="f" for="baseTxt">前の分の欠課（数え始めの前日まで・フジ子が用意した文を貼る）</label>
   <textarea id="baseTxt" placeholder="2A: 3=2 7=5&#10;2B総探: 12=1&#10;HR原価計算: 5=3"></textarea>
   <button class="sbtn" type="button" id="baseLoad">読み込む</button> <span id="baseMsg" class="note"></span>
-  <label class="f" for="dayTxt">2Bの前の日の記録（9/2〜11/18・フジ子が用意した文を貼る）</label>
+  <label class="f" for="dayTxt">前の記録（2学期・フジ子が用意した文を貼る）</label>
   <textarea id="dayTxt" placeholder="担任の前の日 2026-09-02〜2026-11-18&#10;2B: 10=1 …&#10;2026-09-02 {…}"></textarea>
   <button class="sbtn" type="button" id="dayLoad">読み込む</button> <span id="dayMsg" class="note"></span>
-  <p class="note" style="margin:6px 0">読み込むと、その日の担任の記録が入り、2Bの前の分（上の欄の2B・HRの行）は1学期の分に入れ替わります。</p>
+  <p class="note" style="margin:6px 0">読み込むと、その日・その授業の記録が入り、そのクラスの前の分は1学期の分に入れ替わります。アプリでつけてあった授業はそのまま残します。</p>
   <label class="f" for="gasUrl">記録を送る先（GASのURL）</label>
   <input type="url" id="gasUrl" placeholder="https://script.google.com/macros/s/…/exec">
   <p class="note" style="margin:6px 0">ここに貼ると、スマホ・iPad・PCで同じ記録になります。URLは人に教えないでください。</p>
@@ -229,7 +253,7 @@ const MINE = [
 const PLANS = {
   normal: { 1: ['9:00', '9:50'], 2: ['10:00', '10:50'], 3: ['11:00', '11:50'], 4: ['12:00', '12:50'], 5: ['13:35', '14:25'], 6: ['14:35', '15:25'] },
   jokan: { 1: ['9:15', '10:05'], 2: ['10:15', '11:05'], 3: ['11:15', '12:05'], 4: ['12:50', '13:40'], 5: ['13:50', '14:40'], 6: ['14:50', '15:40'] },
-  s45: { 1: ['8:50', '9:35'], 2: ['9:45', '10:30'], 3: ['10:40', '11:25'], 4: ['11:35', '12:20'], 5: ['13:05', '13:50'], 6: ['14:00', '14:45'] },
+  s45: { 1: ['8:50', '9:35'], 2: ['9:45', '10:30'], 3: ['10:40', '11:25'], 4: ['11:35', '12:20'], 5: ['13:05', '13:50'], 6: ['14:00', '14:45'], 7: ['14:55', '15:40'] },
   s45m: { 1: ['9:00', '9:45'], 2: ['9:55', '10:40'], 3: ['10:50', '11:35'], 4: ['11:45', '12:30'], 5: ['13:15', '14:00'], 6: ['14:10', '14:55'] },
   s40: { 1: ['9:00', '9:40'], 2: ['9:50', '10:30'], 3: ['10:40', '11:20'], 4: ['11:30', '12:10'], 5: ['12:55', '13:35'], 6: ['13:45', '14:25'], 7: ['14:35', '15:25'] },
   exam: { 1: ['9:00', '9:50'], 2: ['10:05', '10:55'], 3: ['11:10', '12:00'] },
@@ -259,23 +283,28 @@ const planOf = (key) => store.get('tt-plan-' + key, 'normal');
 const cal = () => store.get('att-cal', null) || store.get('tt-cal', null);
 
 // その日の自分の授業 [{p, cls}]（授業カレンダーにその日の予定があればそれ、無ければいつもの時間割）
+// 授業カレンダーが届いている範囲（最初の予定の日〜最後の予定の日）。この範囲ではカレンダーだけで決める（その日に自分の授業が無ければ無し）
+let calSpanOf = null, calSpan = ['', ''];
+function calRange() { const c = cal(); if (c !== calSpanOf) { calSpanOf = c; const ds = (c && c.events || []).map((e) => e.s.slice(0, 10)).sort(); calSpan = ds.length ? [ds[0], ds[ds.length - 1]] : ['', '']; } return calSpan; }
 function lessonsOf(key) {
   const plan = PLANS[planOf(key)] || PLANS.normal;
-  const c = cal();
-  const evs = c && c.events ? c.events.filter((e) => e.s.slice(0, 10) === key && !e.off) : [];
-  if (evs.length) {
+  const c = cal(), [c0, c1] = calRange();
+  if (c0 && key >= c0 && key <= c1) {
     const out = [];
-    for (const e of evs) {
+    for (const e of c.events.filter((x) => x.s.slice(0, 10) === key && !x.off)) {
       const m = e.t.match(/(2[A-D]|3C)\s*(科人|総探|総実)/); if (!m) continue;
       const cls = m[2] === '総探' ? m[1] + '総探' : m[1];
       if (!CLASSES[cls] || HR_ONLY.includes(cls)) continue;
-      const st = toMin(e.s.slice(11, 16)), near = (pl) => { let q = 0; for (const k in pl) if (Math.abs(toMin(pl[k][0]) - st) <= 10) q = Number(k); return q; };
-      let p = near(plan);
-      if (!p) for (const pl of Object.values(PLANS)) if ((p = near(pl))) break;   // 日課が控えていない前の日は、合う日課を探す
-      if (p) out.push({ p, cls });
+      // いちばん近い日課の限（その日の日課を先に見る。日課が控えていない前の日は、全部の日課から近いものを探す）
+      const st = toMin(e.s.slice(11, 16)), near = (pl) => { let q = 0, d = 11; for (const k in pl) { const x = Math.abs(toMin(pl[k][0]) - st); if (x <= 10 && x < d) { d = x; q = Number(k); } } return [q, d]; };
+      let [p, d] = near(plan);
+      if (!p || d) for (const pl of Object.values(PLANS)) { const [q, x] = near(pl); if (q && x < d) { p = q; d = x; } }
+      if (p && !out.some((o) => o.p === p && o.cls === cls)) out.push({ p, cls });
     }
-    if (out.length) return out.sort((a, b) => a.p - b.p);
+    return out.sort((a, b) => a.p - b.p);
   }
+  // カレンダーが届いていない前の日（GASは10/15から返す）＝授業カレンダーから写した MY_TT（9/1〜10/14）
+  if (key in MY_TT) return MY_TT[key].map(([p, cls]) => ({ p, cls })).filter((l) => !HR_ONLY.includes(l.cls));
   const dow = new Date(key + 'T00:00').getDay() - 1;
   return Object.entries(MINE[dow] || {}).filter(([p, cls]) => plan[p] && !HR_ONLY.includes(cls)).map(([p, cls]) => ({ p: Number(p), cls }));
 }
@@ -297,7 +326,10 @@ function absences(cls) {   // 前の分＋数え始めからの記録（2Bの授
 }
 // 前の授業をまとめて入れる（2026-12-03 本人「過去の分いっぱいアプリに入れようと思う」→2A・2D・3Cの10/15〜12/2）
 // この3クラスの前の分は10/14まで（2610の通年）なので、アプリの記録を10/15から数える。ほかのクラスは数え始め（12/3）から
-const FILL = { '2A': '2026-10-15', '2D': '2026-10-15', '3C': '2026-10-15' };
+const FILL = { '2A': '2026-09-01', '2C': '2026-09-01', '2D': '2026-09-01', '3C': '2026-09-01' };
+// 自分の授業はどのクラスも2学期の初め（9/1）から数える（2026-12-04 本人「全クラス過去の出欠を直せるような仕組みに」）。
+// 前の分は「前の記録」を読み込むと1学期だけに入れ替わる。読み込む前は前の分に2学期の途中までが入っているが、
+// その期間のアプリの記録はまだ無いので2重にはならない（10/15〜にまとめて入れた分は、前の分が10/14〜16までなので重なりうる＝読み込みで解消）
 const fromOf = (cls) => FILL[cls] && FILL[cls] < from ? FILL[cls] : from;
 const limitOf = (cls) => Math.floor(CLASSES[cls].unit * 35 / 3) + 1;   // この回数目で未履修（1単位＝35回の1/3を超えたら）
 
@@ -348,11 +380,10 @@ function renderClass() {
 const TERM0 = '2026-09-01';
 // そのクラスの授業（2学期の初め〜今日・古い順）。授業カレンダーがある日はカレンダー、無い日はいつもの時間割（2Bの授業が無い日＝休み・行事は飛ばす）
 function classLessons(cls) {
-  const c = cal(), evDays = new Set((c && c.events || []).map((e) => e.s.slice(0, 10)));
-  const first = [...evDays].sort()[0] || '9999', end = ymd(new Date()), out = [];
+  const end = ymd(new Date()), out = [];
   for (const d = new Date(TERM0 + 'T00:00'); ymd(d) <= end; d.setDate(d.getDate() + 1)) {
     const key = ymd(d), w = d.getDay(); if (w === 0 || w === 6) continue;
-    if (key >= first ? !evDays.has(key) : DAY_TT[key] === null) continue;
+    if (!(key in MY_TT) && !(calRange()[0] && key >= calRange()[0]) && DAY_TT[key] === null) continue;
     for (const l of lessonsOf(key)) if (l.cls === cls) out.push({ date: key, p: l.p, cls });
   }
   for (const k of Object.keys(recs)) { const [dd, p, cc] = k.split('|'); if (cc === cls && dd >= TERM0 && !out.some((x) => x.date === dd && x.p === Number(p))) out.push({ date: dd, p: Number(p), cls }); }
@@ -363,7 +394,7 @@ function clsBar() {
   const chips = `<div class="chips">${mine.map((c) => `<button type="button" data-cc="${c}" class="${cur && cur.cls === c ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}</button>`).join('')}</div>`;
   if (!cur) return chips;
   const L = classLessons(cur.cls), i = L.findIndex((x) => x.date === cur.date && x.p === cur.p);
-  return chips + `<div class="fbar"><button class="nv" type="button" id="cPrev" aria-label="前の授業"${i === 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="cList">${jpDate(cur.date)} ${cur.p}限<small>一覧から選ぶ</small></button><button class="nv" type="button" id="cNext" aria-label="次の授業"${i < 0 || i >= L.length - 1 ? ' disabled' : ''}>›</button></div>`;
+  return chips + `<div class="fbar"><button class="nv" type="button" id="cPrev" aria-label="前の授業"${i === 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="cList">${jpDate(cur.date)} ${cur.p}限<small>カレンダーから選ぶ</small></button><button class="nv" type="button" id="cNext" aria-label="次の授業"${i < 0 || i >= L.length - 1 ? ' disabled' : ''}>›</button></div>`;
 }
 function clsGo(cls, to) {
   const L = classLessons(cls); if (!L.length) return;
@@ -390,8 +421,56 @@ document.addEventListener('click', (e) => {
   const L = () => classLessons(cur.cls), i = () => L().findIndex((x) => x.date === cur.date && x.p === cur.p);
   if (id === 'cPrev') clsGo(cur.cls, i() < 0 ? L().length - 1 : i() - 1);
   else if (id === 'cNext') clsGo(cur.cls, i() + 1);
-  else if (id === 'cList') openClsList();
+  else if (id === 'cList') openCal('class');
 });
+// ===== カレンダー（2026-12-04 本人「calendarに授業のあった日がわかるように表示してタッチできるように。念のため授業を追加する方法も付け加えて」） =====
+// 授業：そのクラスの授業がある日に「n限」の札（入れた＝紺・欠席などあり＝青と人数・まだ＝白）。授業の無い日を押すと、その日に授業を足す
+// 担任：2Bの授業がある日に札（同じ色分け）。押すとその日へ
+let cv = { mode: 'class', mon: '' };
+function recMark(r) { if (!r || !r.at) return { c: '', t: 'まだ' }; const n = Object.values(r.m || {}).length; return n ? { c: 'ab', t: `${n}人` } : { c: 'ok', t: '全員' }; }
+function dayMark(r) { if (!r || !r.at) return { c: '', t: 'まだ' }; const n = Object.keys(r.m || {}).length; return n ? { c: 'ab', t: `${n}人` } : { c: 'ok', t: '全員' }; }
+function openCal(mode) {
+  cv.mode = mode; cv.mon = (mode === 'class' ? (cur ? cur.date : ymd(new Date())) : dkey).slice(0, 7);
+  drawCal(); openSheet('calv');
+}
+function drawCal() {
+  const today = ymd(new Date()), [y, m] = cv.mon.split('-').map(Number);
+  const cls = cur && cur.cls;
+  $('#cvH').textContent = cv.mode === 'class' ? `${cls ? (CLASSES[cls].label || cls) + ' ' + CLASSES[cls].subj : ''}の授業` : '2B 担任';
+  $('#cvMon').textContent = `${y}年${m}月`;
+  $('#cvAdd').hidden = cv.mode !== 'class' || !cls;
+  let h = '月火水木金'.split('').map((w) => `<div class="h">${w}</div>`).join('');
+  const first = new Date(y, m - 1, 1), fw = first.getDay(), lead = fw >= 1 && fw <= 5 ? fw - 1 : 0;   // 月曜から（1日が土日なら空けない）
+  for (let i = 0; i < lead; i++) h += '<div class="d x"></div>';
+  for (const d = new Date(first); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) {
+    const w = d.getDay(); if (w === 0 || w === 6) continue;
+    const k = ymd(d), t = k === today ? ' t' : '', num = `<span>${d.getDate()}</span>`;
+    if (cv.mode === 'class') {
+      if (!cls) { h += `<div class="d x${t}">${num}</div>`; continue; }
+      const ps = lessonsOf(k).filter((l) => l.cls === cls).map((l) => l.p);
+      for (const rk of Object.keys(recs)) { const [dd, p, cc] = rk.split('|'); if (dd === k && cc === cls && !ps.includes(Number(p))) ps.push(Number(p)); }
+      ps.sort((a, b) => a - b);
+      if (!ps.length) { h += k <= today ? `<button type="button" class="d${t}" data-cadd="${k}" aria-label="${jpDate(k)}に授業を足す">${num}</button>` : `<div class="d x${t}">${num}</div>`; continue; }
+      h += `<div class="d has${t}">${num}` + ps.map((p) => { const mk = recMark(recs[`${k}|${p}|${cls}`]), on = cur.date === k && cur.p === p ? ' now' : '';
+        return `<button type="button" class="${k <= today ? mk.c : ''}${on}" data-cv="${k}|${p}">${p}限<small>${k <= today ? mk.t : ''}</small></button>`; }).join('') + '</div>';
+    } else {
+      if (!dayPeriods(k).length) { h += `<div class="d x${t}">${num}</div>`; continue; }
+      const mk = dayMark(days[k]), on = k === dkey ? ' now' : '';
+      h += `<div class="d has${t}">${num}<button type="button" class="${k <= today ? mk.c : ''}${on}" data-cd="${k}">${k <= today ? mk.t : '　'}</button></div>`;
+    }
+  }
+  $('#cvGrid').innerHTML = h;
+  $('#cvNote').textContent = cv.mode === 'class' ? '紺＝全員出席で記録済み・青＝欠席などあり（人数）・白＝まだ。授業の無い日を押すと、その日に授業を足せます。' : '紺＝全員出席で記録済み・青＝欠席などあり（人数）・白＝まだ。押すとその日を開きます。';
+}
+$('#cvPrev').onclick = () => { const [y, m] = cv.mon.split('-').map(Number), d = new Date(y, m - 2, 1); cv.mon = ymd(d).slice(0, 7); drawCal(); };
+$('#cvNext').onclick = () => { const [y, m] = cv.mon.split('-').map(Number), d = new Date(y, m, 1); cv.mon = ymd(d).slice(0, 7); drawCal(); };
+$('#cvGrid').onclick = (e) => {
+  const a = e.target.closest('[data-cv]'), dd = e.target.closest('[data-cd]'), add = e.target.closest('[data-cadd]');
+  if (a) { const [k, p] = a.dataset.cv.split('|'); closeSheets(); cur = { date: k, p: Number(p), cls: cur.cls }; picked = true; askOther = null; renderClass(); scrollTo(0, 0); return; }
+  if (dd) { closeSheets(); if (dfill && dfillList().indexOf(dd.dataset.cd) < 0) dfill = false; dkey = dd.dataset.cd; askOther = null; renderDay(); scrollTo(0, 0); return; }
+  if (add) openPick({ date: add.dataset.cadd, cls: cur.cls }, true);
+};
+$('#cvAdd').onclick = () => openPick({ date: cur ? cur.date : ymd(new Date()), cls: cur && cur.cls }, true);
 // 押す：1回で欠席・2回で遅刻・3回でその他（一覧）・4回で元に戻る（2026-12-03 本人。担任も同じ）
 let askOther = null;
 function setMark(no, code) {
@@ -493,7 +572,11 @@ document.addEventListener('click', (e) => {
 });
 
 // ===== 小窓（区分の一覧・クラスを変える・設定）。開くたびに履歴を積む＝「戻る」で閉じる =====
-function openSheet(id) { $('#' + id).hidden = false; history.pushState({ tab: tab, sheet: id }, ''); }
+// swap＝開いている小窓をこの小窓に差し替える（閉じる「戻る」が遅れて届いて、開いたばかりの小窓を閉じないように）
+function openSheet(id, swap) {
+  if (swap) { document.querySelectorAll('.sheet').forEach((x) => x.hidden = true); $('#' + id).hidden = false; history.replaceState({ tab: tab, sheet: id }, ''); return; }
+  $('#' + id).hidden = false; history.pushState({ tab: tab, sheet: id }, '');
+}
 function closeSheets(fromHistory) {
   const open = [...document.querySelectorAll('.sheet')].some((s) => !s.hidden);
   document.querySelectorAll('.sheet').forEach((s) => s.hidden = true);
@@ -509,8 +592,10 @@ function openMark(no) {
   openSheet('mark');
 }
 let pick = {};
-function openPick() {
-  pick = Object.assign({}, cur || { date: ymd(new Date()), p: 1, cls: '2A' });
+function openPick(preset, swap) {
+  pick = Object.assign({}, cur || { date: ymd(new Date()), p: 1, cls: '2A' }, preset || {});
+  if (preset && preset.date) { const l = lessonsOf(preset.date).find((x) => x.cls === pick.cls); pick.p = l ? l.p : (pick.p || 1); }
+  $('#pickH').textContent = preset ? '授業を足す' : 'クラスを変える';
   $('#pDate').value = pick.date;
   const drawP = () => { $('#pPer').innerHTML = [1, 2, 3, 4, 5, 6, 7].map((p) => `<button type="button" data-p="${p}" class="${pick.p === p ? 'on' : ''}">${p}限</button>`).join(''); };
   const drawC = () => {
@@ -522,9 +607,9 @@ function openPick() {
   $('#pPer').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; pick.p = Number(b.dataset.p); const l = lessonsOf(pick.date).find((x) => x.p === pick.p); if (l) pick.cls = l.cls; drawP(); drawC(); };
   $('#pCls').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; pick.cls = b.dataset.c; drawC(); };
   $('#pOk').onclick = () => { cur = Object.assign({}, pick); picked = true; closeSheets(); renderClass(); };
-  openSheet('pick');
+  openSheet('pick', swap);
 }
-$('#chgBtn').onclick = openPick;
+$('#chgBtn').onclick = () => openPick();
 $('#todayBtn').onclick = () => { if (fill) fillEnd(); else { picked = false; cur = autoPick(); renderClass(); } scrollTo(0, 0); };
 function openSets() {
   $('#szT').innerHTML = Object.keys(CLASSES).map((c) => `<tr><td>${CLASSES[c].label || c} ${CLASSES[c].subj}</td><td><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td></tr>`).join('');
@@ -537,12 +622,16 @@ function openSets() {
     base = r.base; store.set('att-base', base); dirty('b'); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderSum(); };
   $('#dayTxt').value = ''; $('#dayMsg').textContent = '';
   $('#dayLoad').onclick = () => { const r = parseDays($('#dayTxt').value); if (r.err) { $('#dayMsg').textContent = r.err; return; }
-    for (const k of Object.keys(base)) if (k === '2B' || k === '2B総探' || k.startsWith('HR')) delete base[k];
-    Object.assign(base, r.base); store.set('att-base', base); dirty('b');
-    const now = Date.now(); for (const [d, m] of Object.entries(r.days)) { days[d] = { at: now, m }; queue['d:' + d] = now; }
-    store.set('att-queue', queue); saveDays(); dirty('b');
+    // 前の分：2Bの日を読み込むときは2B・HRの行を全部入れ替え、自分の授業はそのクラスの行を入れ替える
+    if (r.nd) for (const k of Object.keys(base)) if (k === '2B' || k === '2B総探' || k.startsWith('HR')) delete base[k];
+    for (const k in r.base) delete base[k];
+    Object.assign(base, r.base); store.set('att-base', base);
+    const now = Date.now(); let kept = 0;
+    for (const [d, m] of Object.entries(r.days)) { days[d] = { at: now, m }; queue['d:' + d] = now; }
+    for (const [k, m] of Object.entries(r.recs)) { if (recs[k] && recs[k].at && recs[k].src !== 'imp') { kept++; continue; } recs[k] = { at: now, m, src: 'imp' }; queue['r:' + k] = now; }
+    store.set('att-queue', queue); saveDays(); saveRecs(); dirty('b');
     $('#baseTxt').value = baseToText(); $('#dayTxt').value = '';
-    $('#dayMsg').textContent = `${r.nd}日（${jpDate(r.first)}〜${jpDate(r.last)}）を読み込みました。2Bの前の分は1学期の分にしました。`; renderDay(); renderSum(); };
+    $('#dayMsg').textContent = [r.nd ? `2Bの${r.nd}日` : '', r.nr ? `授業${r.nr - kept}回` : ''].filter(Boolean).join('・') + 'を読み込みました。前の分は1学期の分にしました。' + (kept ? `アプリでつけてあった${kept}回はそのままにしました。` : ''); renderClass(); renderDay(); renderSum(); };
   $('#gasUrl').value = gas;
   $('#gasUrl').onchange = () => { const v = $('#gasUrl').value.trim();
     if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) { $('#syncMsg').textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼ってください。'; return; }
@@ -562,6 +651,41 @@ const CLS = [
   ['地理総', 'ソフト活用', '数学Ａ', '原価計算', '総探', 'LHR'],
   ['体育', '英語ｺﾐ', '家庭総', '財Ⅰ・ビマ', 'ソフト活用', '文学国'],
 ];
+// 自分の授業（9/1〜10/14）＝授業カレンダーから写した（GASは10/15から返すため）。[限, クラス]。休校・不実施の日は []
+const MY_TT = {
+  '2026-09-01': [],
+  '2026-09-02': [],
+  '2026-09-03': [[1, "2A"]],
+  '2026-09-04': [[1, "2D"], [2, "2C"], [4, "3C"]],
+  '2026-09-07': [],
+  '2026-09-08': [],
+  '2026-09-09': [[6, "3C"]],
+  '2026-09-10': [[3, "2A"]],
+  '2026-09-11': [[1, "2D"], [2, "2C"], [4, "3C"]],
+  '2026-09-14': [[2, "3C"], [4, "2C"], [5, "2D"]],
+  '2026-09-15': [[1, "2A"]],
+  '2026-09-16': [[1, "2A"], [6, "3C"]],
+  '2026-09-17': [],
+  '2026-09-18': [],
+  '2026-09-21': [],
+  '2026-09-22': [],
+  '2026-09-23': [],
+  '2026-09-24': [],
+  '2026-09-25': [],
+  '2026-09-28': [[2, "3C"], [4, "2C"], [6, "2D"]],
+  '2026-09-29': [[1, "2A"]],
+  '2026-09-30': [],
+  '2026-10-01': [],
+  '2026-10-02': [],
+  '2026-10-05': [],
+  '2026-10-06': [],
+  '2026-10-07': [[6, "3C"]],
+  '2026-10-08': [[3, "2A"], [7, "2A"]],
+  '2026-10-09': [[1, "2D"], [2, "2C"], [4, "3C"], [7, "2C"]],
+  '2026-10-12': [],
+  '2026-10-13': [[1, "2A"]],
+  '2026-10-14': [[6, "3C"]]
+};
 // その日だけの2Bの時間割（休校・行事・短縮7限・中間考査・授業変更。2学期の日別時間割＝sub-brain b2_timetable_2026_2.json から
 // attendance_days.py --day-tt で作る。いつもの時間割と違う日だけ。9/2〜12/23）。null＝2Bの授業なし。
 // 「科目＠流通」＝そのコースの人だけ数える（期末考査③ 3限のマーケティング＝流通だけ・会計は考査なし）
@@ -683,7 +807,7 @@ function tileOf(st) {
   return { cls: '早', tag: '限ごと' };
 }
 function renderDay() {
-  $('#dDate').value = dkey;
+  $('#dDate').value = dkey; $('#dCal').textContent = jpDate(dkey).replace('月', '/').replace('日', '');
   const ps = dayPeriods(dkey), r = dayRec(), n = sizes['2B'];
   $('#dTtl').textContent = `2B ${jpDate(dkey)}`;
   $('#dToday').hidden = dkey === ymd(new Date()) && !dfill;
@@ -804,7 +928,9 @@ function openDay(no) {
 }
 // 今日へ戻る（2026-12-03 本人「過去を見ているページから今日にスキップするボタンが欲しい」）
 $('#dToday').onclick = () => { if (dfill) dfEnd(); else { dkey = ymd(new Date()); renderDay(); } scrollTo(0, 0); };
-const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); d.setDate(d.getDate() + n); dkey = ymd(d); renderDay(); };
+// ‹ › ＝2Bの授業がある前・次の日（土日・休み・行事の日は飛ばす。2026-12-04 本人「右左の矢印で前回、次回にも簡単に移動できるように」）
+const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (w && w !== 6 && dayPeriods(ymd(d)).length) break; } dkey = ymd(d); askOther = null; renderDay(); };
+$('#dCal').onclick = () => openCal('day');
 $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
 $('#dDate').onchange = () => { if ($('#dDate').value) { dkey = $('#dDate').value; renderDay(); } };
@@ -881,7 +1007,7 @@ function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
   const pend = pendingDays();
   const pendNote = pend.length ? `<p class="note">「まだ来ていない」（欠課に数えています）か、何限から来たか入っていない遅刻（まだ数えていません）が残っている日があります：${pend.map((d) => jpDate(d)).join('、')}。「担任」のタブで何限からか、欠席に直してください。</p>` : '';
-  const head = `<p class="note">${jpDate(from)}（2A・2D・3Cは${jpDate(FILL['2A'])}・2Bの担任は${jpDate(dayFrom())}）からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
+  const head = `<p class="note">${jpDate(from)}（自分の授業は${jpDate(FILL['2A'])}・2Bの担任は${jpDate(dayFrom())}）からアプリでつけた分と、その前の分（設定で読み込み）を足しています。あと＝あと何回の欠課で未履修か。</p>`;
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
     for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
@@ -923,24 +1049,31 @@ function parseBase(txt) {
   }
   return { base: out, n };
 }
-// 2Bの前の日の記録：「担任の前の日 …」の見出し・2Bの前の分の行（2B・2B総探・HR＋科目）・「日付 {番号: 一日の記録}」の行
+// 前の記録（2学期）：見出し・前の分の行・「日付 {番号: 一日の記録}」（2Bの担任）・「日付|限|クラス {番号: 区分}」（自分の授業）
 function parseDays(txt) {
-  const d = {}, b = {}; let nd = 0;
+  const d = {}, r = {}, b = {}; let nd = 0, nr = 0;
   for (const raw of txt.split('\n')) {
-    const line = raw.trim(); if (!line || line.startsWith('担任の前の日')) continue;
-    const m = line.match(/^(\d{4}-\d{2}-\d{2})\s+(\{.*\})$/);
+    const line = raw.trim(); if (!line || line.startsWith('担任の前の日') || line.startsWith('前の記録')) continue;
+    let m = line.match(/^(\d{4}-\d{2}-\d{2})\|(\d)\|([^\s|]+)\s+(\{.*\})$/);
+    if (m) {
+      let o; try { o = JSON.parse(m[4]); } catch (e) { return { err: `読めない行：${line.slice(0, 24)}…` }; }
+      if (!CLASSES[m[3]] || HR_ONLY.includes(m[3])) return { err: `知らないクラス：${m[3]}` };
+      if (m[1] < TERM0 || m[1] >= from) return { err: `${jpDate(m[1])}はここでは読み込めません（2学期の初め〜数え始めの前日だけ）` };
+      for (const [no, c] of Object.entries(o)) if (!/^\d{1,2}$/.test(no) || !CODES.includes(c)) return { err: `読めない所：${m[1]} ${no}` };
+      r[`${m[1]}|${m[2]}|${m[3]}`] = o; nr++; continue;
+    }
+    m = line.match(/^(\d{4}-\d{2}-\d{2})\s+(\{.*\})$/);
     if (m) {
       let o; try { o = JSON.parse(m[2]); } catch (e) { return { err: `読めない行：${line.slice(0, 24)}…` }; }
-      if (m[1] < DCOUNT || m[1] >= DFILL) return { err: `${jpDate(m[1])}はここでは読み込めません（9/2〜11/18だけ）` };
+      if (m[1] < DCOUNT || m[1] >= DFILL) return { err: `${jpDate(m[1])}はここでは読み込めません（2Bは9/2〜11/18だけ）` };
       for (const [no, st] of Object.entries(o)) if (!/^\d{1,2}$/.test(no) || typeof st !== 'object') return { err: `読めない所：${m[1]} ${no}` };
       d[m[1]] = o; nd++; continue;
     }
-    const r = parseBase(line); if (r.err) return r;
-    for (const k in r.base) { if (!(k === '2B' || k === '2B総探' || k.startsWith('HR'))) return { err: `${k}はここでは読み込めません（2Bの分だけ）` }; b[k] = r.base[k]; }
+    const q = parseBase(line); if (q.err) return q;
+    for (const k in q.base) { if (k === '会計') return { err: '会計の行はここでは読み込めません（上の「前の分の欠課」へ）' }; b[k] = q.base[k]; }
   }
-  if (!nd) return { err: '日ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
-  const ks = Object.keys(d).sort();
-  return { days: d, base: b, nd, first: ks[0], last: ks[ks.length - 1] };
+  if (!nd && !nr) return { err: '日ごと・授業ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
+  return { days: d, recs: r, base: b, nd, nr };
 }
 const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' ? no : `${no}=${c}`).join(' ')}`).join('\n');
 

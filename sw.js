@@ -3,7 +3,7 @@
 // - アイコン・設定ファイル：ネット優先・だめなら控え
 // - 字（Google Fonts）：一度読めたものを控える
 // 記録（localStorage）には触らない。
-const CACHE = 'attendance-v10';
+const CACHE = 'attendance-v11';
 const PAGE = './';
 const WAIT_MS = 3000;
 
