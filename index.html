@@ -69,13 +69,18 @@ section[hidden]{display:none}
 .opts button.on{background:var(--ink);color:#fff}
 .opts .早k{background:#fff;box-shadow:inset 0 0 0 3px var(--ink)}.opts .欠k{background:var(--blue);color:#fff}.opts .遅k{background:var(--yellow)}.opts .公k,.opts .停k,.opts .忌k{background:var(--ink);color:#fff}
 label.f{display:block;font-weight:700;font-size:14px;margin:12px 0 6px}
-input[type=date],input[type=number],input[type=url]{font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:6px;width:100%}
+input[type=date],input[type=number],input[type=url],input.gap{font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:6px;width:100%}
 .close{margin-top:14px;width:100%;border:2px solid var(--ink);background:#fff;border-radius:8px;padding:12px;font-weight:900;font-size:15px;cursor:pointer}
 table.sz{border-collapse:collapse;width:100%}
 table.sz td{padding:6px 4px;border-bottom:1px solid var(--line);font-weight:700}
 table.sz input{width:90px}
-table.sz input.gap{width:100%;min-width:110px}
-table.sz .gl{display:block;font-size:11px;color:var(--mute);font-weight:700;margin-top:2px}
+table.sz td.n{white-space:nowrap}
+table.sz tr.szg td{border-bottom:1px solid var(--line);padding-top:0}
+table.sz tr.szc td{border-bottom:0}
+table.sz .gw input.gap{flex:1;width:auto;min-width:0}
+table.sz{table-layout:fixed}
+table.sz .gl{font-size:12px;color:var(--mute);font-weight:700;white-space:nowrap}
+table.sz .gw{display:flex;align-items:center;gap:8px}
 .c.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
 .c.遅早{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
 .dnav{display:flex;align-items:center;gap:6px}
@@ -615,8 +620,8 @@ function openPick(preset, swap) {
 $('#chgBtn').onclick = () => openPick();
 $('#todayBtn').onclick = () => { if (fill) fillEnd(); else { picked = false; cur = autoPick(); renderClass(); } scrollTo(0, 0); };
 function openSets() {
-  $('#szT').innerHTML = Object.keys(CLASSES).filter((c) => c !== '2B総探').map((c) => `<tr><td>${CLASSES[c].label || c} ${CLASSES[c].subj}${c === '2B' ? '<span class="gl">担任・総探も</span>' : ''}</td><td><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td>` +
-    `<td><input class="gap" type="text" inputmode="numeric" data-gap="${c}" placeholder="なし" value="${Object.keys(base[gapKey(c)] || {}).join(' ')}"><span class="gl">欠番（例 17 23）</span></td></tr>`).join('');
+  $('#szT').innerHTML = Object.keys(CLASSES).filter((c) => c !== '2B総探').map((c) => `<tr class="szc"><td>${CLASSES[c].label || c} ${CLASSES[c].subj}</td><td class="n"><input type="number" min="1" max="45" data-sz="${c}" value="${sizes[c]}"> 番まで</td></tr>` +
+    `<tr class="szg"><td colspan="2"><div class="gw"><span class="gl">欠番${c === '2B' ? '（担任・総探も）' : ''}</span><input class="gap" type="text" size="6" inputmode="numeric" data-gap="${c}" placeholder="なし（例 17 23）" value="${Object.keys(base[gapKey(c)] || {}).join(' ')}"></div></td></tr>`).join('');
   $('#szT').onchange = (e) => {
     const g = e.target.dataset.gap;
     if (g) { const nos = e.target.value.split(/[\s,、.。]+/).filter((x) => /^\d{1,2}$/.test(x)); const k = gapKey(g);
