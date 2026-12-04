@@ -618,20 +618,11 @@ function openSets() {
   $('#fromDate').onchange = () => { if ($('#fromDate').value) { from = $('#fromDate').value; store.set('att-from', from); renderSum(); } };
   $('#baseTxt').value = baseToText();
   $('#baseMsg').textContent = '';
-  $('#baseLoad').onclick = () => { const r = parseBase($('#baseTxt').value); if (r.err) { $('#baseMsg').textContent = r.err; return; }
+  $('#baseLoad').onclick = () => { if (isPast($('#baseTxt').value)) { loadPast($('#baseTxt').value, '#baseMsg'); return; }
+    const r = parseBase($('#baseTxt').value); if (r.err) { $('#baseMsg').textContent = r.err; return; }
     base = r.base; store.set('att-base', base); dirty('b'); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderSum(); };
   $('#dayTxt').value = ''; $('#dayMsg').textContent = '';
-  $('#dayLoad').onclick = () => { const r = parseDays($('#dayTxt').value); if (r.err) { $('#dayMsg').textContent = r.err; return; }
-    // 前の分：2Bの日を読み込むときは2B・HRの行を全部入れ替え、自分の授業はそのクラスの行を入れ替える
-    if (r.nd) for (const k of Object.keys(base)) if (k === '2B' || k === '2B総探' || k.startsWith('HR')) delete base[k];
-    for (const k in r.base) delete base[k];
-    Object.assign(base, r.base); store.set('att-base', base);
-    const now = Date.now(); let kept = 0;
-    for (const [d, m] of Object.entries(r.days)) { days[d] = { at: now, m }; queue['d:' + d] = now; }
-    for (const [k, m] of Object.entries(r.recs)) { if (recs[k] && recs[k].at && !isImp(recs[k])) { kept++; continue; } recs[k] = { at: IMP_AT + r.ver * 1000, m }; queue['r:' + k] = now; }
-    store.set('att-queue', queue); saveDays(); saveRecs(); dirty('b');
-    $('#baseTxt').value = baseToText(); $('#dayTxt').value = '';
-    $('#dayMsg').textContent = [r.nd ? `2Bの${r.nd}日` : '', r.nr ? `授業${r.nr - kept}回` : ''].filter(Boolean).join('・') + 'を読み込みました。前の分は1学期の分にしました。' + (kept ? `アプリでつけてあった${kept}回はそのままにしました。` : ''); renderClass(); renderDay(); renderSum(); };
+  $('#dayLoad').onclick = () => loadPast($('#dayTxt').value, '#dayMsg');
   $('#gasUrl').value = gas;
   $('#gasUrl').onchange = () => { const v = $('#gasUrl').value.trim();
     if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) { $('#syncMsg').textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼ってください。'; return; }
@@ -1031,6 +1022,39 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-sm]'); if (b) { sMine = b.dataset.sm; renderSum(); return; }
   const c = e.target.closest('[data-sh]'); if (c) { sHR = sHR === c.dataset.sh ? null : c.dataset.sh; renderSum(); }
 });
+// 前の記録を読み込む（2026-12-04 本人「どっちの欄でも読めるように直して」＝上の「前の分の欠課」の欄に貼っても、この形なら同じに読む）
+function loadPast(txt, msg) {
+    const r = parseDays(txt); if (r.err) { $(msg).textContent = r.err; return; }
+    // 前の分：2Bの日を読み込むときは2B・HRの行を全部入れ替え、自分の授業はそのクラスの行を入れ替える
+    if (r.nd) for (const k of Object.keys(base)) if (k === '2B' || k === '2B総探' || k.startsWith('HR')) delete base[k];
+    for (const k in r.base) delete base[k];
+    Object.assign(base, r.base); store.set('att-base', base);
+    const now = Date.now(); let kept = 0;
+    for (const [d, m] of Object.entries(r.days)) { days[d] = { at: now, m }; queue['d:' + d] = now; }
+    for (const [k, m] of Object.entries(r.recs)) { if (recs[k] && recs[k].at && !isImp(recs[k])) { kept++; continue; } recs[k] = { at: IMP_AT + r.ver * 1000, m }; queue['r:' + k] = now; }
+    store.set('att-queue', queue); saveDays(); saveRecs(); dirty('b');
+    $('#baseTxt').value = baseToText(); $('#dayTxt').value = '';
+    normRecs(); $(msg).textContent = [r.nd ? `2Bの${r.nd}日` : '', r.nr ? `授業${r.nr - kept}回` : ''].filter(Boolean).join('・') + 'を読み込みました。前の分は1学期の分にしました。' + (kept ? `アプリでつけてあった${kept}回はそのままにしました。` : ''); renderClass(); renderDay(); renderSum();
+}
+const isPast = (txt) => /^\s*(前の記録|担任の前の日|\d{4}-\d{2}-\d{2}[ |])/m.test(txt);
+// 前の版で限の決め方が違った記録（例：2D 10/15 の月曜日課・短縮45分の6限を、前は5限として記録）を、その日のそのクラスの授業の限へ寄せる。
+// 寄せるのは 12/4 の昼より前につけた記録だけ（そのあと「授業を足す」で足した授業は動かさない）。自分でつけた記録は読み込んだ記録に勝つ
+const NORM_BEFORE = Date.parse('2026-12-04T12:00:00+09:00');
+function normRecs() {
+  let moved = 0;
+  for (const k of Object.keys(recs)) {
+    const [d, p, c] = k.split('|'), a = recs[k];
+    if (!CLASSES[c] || HR_ONLY.includes(c) || !a || (a.at || 0) >= NORM_BEFORE) continue;
+    const ls = lessonsOf(d).filter((l) => l.cls === c);
+    if (ls.length !== 1 || ls[0].p === Number(p)) continue;
+    const t = `${d}|${ls[0].p}|${c}`, b = recs[t];
+    const win = !b ? a : isImp(a) !== isImp(b) ? (isImp(a) ? b : a) : ((a.at || 0) > (b.at || 0) ? a : b);
+    recs[t] = win; delete recs[k]; delete queue['r:' + k]; moved++;
+    if (win !== b) queue['r:' + t] = Date.now();
+  }
+  if (moved) { saveRecs(); store.set('att-queue', queue); }
+  return moved;
+}
 // 前の分：「キー: 番号=回数 …」を1行ずつ（キー＝2A〜2D・2B総探・3C・HR＋2Bの科目名）
 function parseBase(txt) {
   const out = {}; let n = 0;
@@ -1119,7 +1143,7 @@ async function sync() {
     for (const [k, v] of Object.entries(j.recs || {})) if (!queue['r:' + k] && (!recs[k] || (v.at || 0) > (recs[k].at || 0))) recs[k] = v;
     for (const [k0, v] of Object.entries(j.days || {})) { const k = dayKey(k0); if (k && !queue['d:' + k] && (!days[k] || (v.at || 0) > (days[k].at || 0))) days[k] = v; }
     if (!queue.b && j.base && Object.keys(j.base).length) { base = j.base; store.set('att-base', base); }
-    saveRecs(); saveDays();
+    normRecs(); saveRecs(); saveDays();
     syncAt = Date.now(); store.set('att-sync', syncAt);
   } catch (e) { syncErr = navigator.onLine === false ? '電波がありません' : (e.message || 'つながりません'); }
   syncing = false; syncStatus();
@@ -1182,7 +1206,7 @@ pullToRefresh(async () => {
   location.reload();
 });
 
-cur = autoPick(); renderClass(); renderDay(); renderSum(); sync();
+normRecs(); cur = autoPick(); renderClass(); renderDay(); renderSum(); sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
 </script>
 </body>
