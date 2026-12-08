@@ -150,6 +150,14 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
 .flist .it span.ok{color:var(--ink);font-weight:900}
 .flist .it span.ab{color:var(--blue);font-weight:900}
 .flist h4{margin:14px 0 4px;font-size:13px;color:var(--mute)}
+table.tl td.k button.no{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-width:28px;text-align:left}
+.watch b[data-hno]{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.hsum{margin:0 0 6px;font-size:14px;font-weight:700}
+.flist .it.hi{flex-wrap:wrap;row-gap:2px}
+.flist .it.hi em{font-style:normal;font-size:12px;font-weight:900;border-radius:4px;padding:1px 6px;background:var(--sky);color:var(--ink)}
+.flist .it.hi em.cnt{background:var(--blue);color:#fff}
+.flist .it.hi small{flex-basis:100%;font-size:12px;font-weight:600;color:var(--mute)}
+.flist .it.base{cursor:default;color:var(--mute);font-size:14px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -213,6 +221,14 @@ textarea{font:14px/1.5 'Archivo','Noto Sans JP',monospace;width:100%;min-height:
 <div class="sheet" id="flist" hidden><div class="panel" role="dialog" aria-labelledby="flH">
   <h2 id="flH"></h2>
   <div class="flist" id="flBody"></div>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="hist" hidden><div class="panel" role="dialog" aria-labelledby="hiH">
+  <h2 id="hiH"></h2>
+  <p class="hsum" id="hiSum"></p>
+  <div class="opts" id="hiTog" hidden></div>
+  <div class="flist" id="hiBody"></div>
+  <p class="note" id="hiNote"></p>
   <button class="close" type="button" data-close>閉じる</button>
 </div></div>
 <div class="sheet" id="sets" hidden><div class="panel" role="dialog" aria-labelledby="setH">
@@ -999,19 +1015,19 @@ function tallyHR(subj) {
 // まだ「まだ来ていない」のまま残っている日（欠課に数えている）
 function pendingDays() { return Object.entries(days).filter(([d, r]) => d >= dayFrom() && Object.values(r.m).some((st) => st.s === '未' || (st.s === '遅' && !st.in))).map(([d]) => d).sort(); }
 let seg = 'mine', sMine = '2A', sHR = null;
-function rowsOf(t, n, unit, ok, cls) {
+function rowsOf(t, n, unit, ok, cls, subj) {
   const L = lim(unit); let h = '';
   for (let i = 1; i <= n; i++) {
     if (cls && !shown(cls, i)) continue;
     const x = t[i] || blank(), left = L - x.all, on = !ok || ok(i), c = !on ? '' : left <= 0 ? 'over' : left <= warnAt(unit) ? 'warn' : '';
-    h += `<tr class="${c}"><td class="k">${i}</td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${!on ? '—' : left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
+    h += `<tr class="${c}"><td class="k"><button type="button" class="no" data-hno="${i}" data-hcls="${cls || ''}" data-hsub="${subj || ''}" aria-label="${i}番の休んだ日">${i}</button></td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${!on ? '—' : left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
   }
   return `<table class="tl"><tr><th>番号</th><th>前の分</th><th>アプリ</th><th>計</th><th>あと</th><th>遅刻</th><th>早退</th></tr>${h}</table>`;
 }
 function watchOf(list) {   // [{no, label, all, left}]
   if (!list.length) return '<p class="note">気をつける人はいません。</p>';
   return '<div class="watch">' + list.sort((a, b) => a.left - b.left || a.no - b.no).map((w) =>
-    `<div class="${w.left <= 0 ? 'over' : ''}"><b>${w.no}</b>${w.label}　計${w.all}<span class="l">${w.left <= 0 ? '未履修' : 'あと' + w.left}</span></div>`).join('') + '</div>';
+    `<div class="${w.left <= 0 ? 'over' : ''}"><b data-hno="${w.no}" data-hcls="${w.cls || ''}" data-hsub="${w.label || ''}" role="button" tabindex="0">${w.no}</b>${w.label}　計${w.all}<span class="l">${w.left <= 0 ? '未履修' : 'あと' + w.left}</span></div>`).join('') + '</div>';
 }
 function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
@@ -1021,25 +1037,98 @@ function renderSum() {
   if (seg === 'mine') {
     const all = Object.keys(CLASSES), warn = {}, list = [];
     for (const c of all) { const t = tallyMine(c), L = lim(CLASSES[c].unit); warn[c] = 0;
-      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(CLASSES[c].unit) && Number(no) <= sizes[c] && shown(c, Number(no))) { warn[c]++; if (c === sMine) list.push({ no: Number(no), label: '', all: t[no].all, left }); } } }
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(CLASSES[c].unit) && Number(no) <= sizes[c] && shown(c, Number(no))) { warn[c]++; if (c === sMine) list.push({ no: Number(no), label: '', cls: c, all: t[no].all, left }); } } }
     const C = CLASSES[sMine];
     $('#sBody').innerHTML = `<div class="chips">${all.map((c) => `<button type="button" data-sm="${c}" class="${c === sMine ? 'on' : ''}">${CLASSES[c].label || c} ${CLASSES[c].subj}${warn[c] ? `<i>${warn[c]}</i>` : ''}</button>`).join('')}</div>` +
       head + `<p class="note">${C.name}：${C.unit}単位＝${C.unit * 35}回・${lim(C.unit)}回目で未履修。あと${warnAt(C.unit)}回から気をつける人に出す。${HR_ONLY.includes(sMine) ? '2Bは授業の画面ではつけず、「担任」のタブの記録で数える。' : ''}</p>` + pendNote +
-      `<h3>気をつける人（あと${warnAt(C.unit)}回以内）</h3>${watchOf(list)}<h3>全員</h3>${rowsOf(tallyMine(sMine), sizes[sMine], C.unit, null, sMine)}`;
+      `<h3>気をつける人（あと${warnAt(C.unit)}回以内）</h3>${watchOf(list)}<h3>全員</h3>${rowsOf(tallyMine(sMine), sizes[sMine], C.unit, null, sMine)}<p class="note">番号を押すと、その人の休んだ日の一覧が出ます。</p>`;
   } else {
     const subs = Object.keys(HR).concat(Object.keys(HR_SUM)), list = [], warn = {};
     const unitOf = (s) => HR[s] || HR_SUM[s].unit;
     for (const s of subs) { const t = tallyHR(s), L = lim(unitOf(s)); warn[s] = 0;
-      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && shown('2B', Number(no)) && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, all: t[no].all, left }); } } }
+      for (const no in t) { const left = L - t[no].all; if (left <= warnAt(unitOf(s)) && Number(no) <= sizes['2B'] && shown('2B', Number(no)) && applies(s, Number(no))) { warn[s]++; list.push({ no: Number(no), label: s, cls: '2B', all: t[no].all, left }); } } }
     $('#sBody').innerHTML = head + pendNote + `<h3>気をつける人（全科目・1単位はあと5回・2単位は10回・3〜4単位は15回以内）</h3>${watchOf(list)}` +
       `<h3>科目ごと</h3><div class="chips">${subs.map((s) => `<button type="button" data-sh="${s}" class="${s === sHR ? 'on' : ''}">${s}${warn[s] ? `<i>${warn[s]}</i>` : ''}</button>`).join('')}</div>` +
-      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '自分の授業だが、2Bは「担任」のタブの記録で数える。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no), '2B')}` : '<p class="note">科目を押すと全員の表が出ます。</p>');
+      (sHR ? `<p class="note">${sHR}：${unitOf(sHR)}単位＝${unitOf(sHR) * 35}回・${lim(unitOf(sHR))}回目で未履修。あと${warnAt(unitOf(sHR))}回から気をつける人。${base['会計'] ? (HR_SUM[sHR] ? '会計コースの人だけ（ほかは—）。' : sHR.startsWith('財Ⅰ・') ? `流通コースの人＝${sHR === '財Ⅰ・マAB' ? 'マーケティング' : 'ビジネス・マネジメント'}（2単位）。会計コースの人は「財Ⅰ（2枠の計）」で見る（ここでは—）。` : '') : (HR_SUM[sHR] ? '財Ⅰをとっている人だけ見てください。' : sHR.startsWith('財Ⅰ・') ? '財Ⅰの人は「財Ⅰ（2枠の計）」で見てください。' : '')}${HR_MINE[sHR] ? '自分の授業だが、2Bは「担任」のタブの記録で数える。' : ''}</p>${rowsOf(tallyHR(sHR), sizes['2B'], unitOf(sHR), (no) => applies(sHR, no), '2B', sHR)}<p class="note">番号を押すと、その人の休んだ日の一覧が出ます。</p>` : '<p class="note">科目を押すと全員の表が出ます。</p>');
   }
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-seg]'); if (a) { seg = a.dataset.seg; renderSum(); return; }
   const b = e.target.closest('[data-sm]'); if (b) { sMine = b.dataset.sm; renderSum(); return; }
   const c = e.target.closest('[data-sh]'); if (c) { sHR = sHR === c.dataset.sh ? null : c.dataset.sh; renderSum(); }
+});
+// ===== その人の休んだ日の一覧（2026-12-08 本人「そいつがいつ休んだのか一覧がわかるようにして」→L1・K1・H1・J1） =====
+// 集計の番号（表・気をつける人）を押すと出る。欠課に数える物（欠席・出停・忌引・まだ来ていない）に「欠課」の印。遅刻・早退・公欠も並べる。
+// 前の分（設定で読み込んだ回数）は日付が無いので1行で。日付を押すと、その授業（担任はその日）を開いて直せる
+let hist = null;   // { no, cls, subj, all }
+const subjsOf = (subj) => subj && HR_SUM[subj] ? HR_SUM[subj].of : subj ? [subj] : null;
+function histMine(cls, no) {   // 自分の授業（2B以外）
+  const out = [];
+  for (const [k, r] of Object.entries(recs)) {
+    const [d, p, c] = k.split('|'); if (c !== cls || d < fromOf(cls)) continue;
+    const code = r.m[no]; if (!code) continue;
+    out.push({ d, p: Number(p), cnt: COUNTS.includes(code) ? 1 : 0, tag: CODE_NAME[code], go: { t: 'class', date: d, p: Number(p), cls } });
+  }
+  return out;
+}
+function histDay(no, subjs) {   // 2Bの担任の記録（subjs＝絞る科目・nullなら全科目）
+  const out = [];
+  for (const [d, r] of Object.entries(days)) {
+    if (d < dayFrom()) continue;
+    const st = r.m[no]; if (!st) continue;
+    const ps = dayPeriods(d).filter((x) => HR[x.s] && !(x.only === '流通' && kaikei(Number(no))) && (!subjs || subjs.includes(x.s)));
+    if (!ps.length) continue;
+    const pc = perCodes(st, ps), hit = ps.filter((x) => pc[x.p]);
+    if (!hit.length) { if (st.s === '遅' && !st.in) out.push({ d, p: 0, cnt: 0, tag: '遅刻（何限からが入っていない）', detail: '', go: { t: 'day', date: d } }); continue; }
+    const cnt = hit.filter((x) => COUNTS.includes(pc[x.p]) || pc[x.p] === '未').length;
+    const tag = WHOLE.includes(st.s) ? CODE_NAME[st.s] : st.s === '未' ? 'まだ来ていない' : [st.s === '遅' && st.in ? `${st.in}限から` : '', st.out ? `${st.out}限まで` : ''].filter(Boolean).join('・') || '限ごと';
+    const detail = hit.map((x) => `${x.p}限 ${x.s} ${DCODE_NAME[pc[x.p]] || pc[x.p]}`).join('・');
+    out.push({ d, p: 0, cnt, tag, detail, go: { t: 'day', date: d } });
+  }
+  return out;
+}
+function openHist(no, cls, subj) {
+  hist = { no: Number(no), cls, subj: subj || '', all: !subj };
+  drawHist(); openSheet('hist');
+}
+function drawHist() {
+  const { no, cls, subj } = hist, byDay = cls === '2B' || HR_ONLY.includes(cls);
+  // 授業の画面の2B（科人・総探）は担任の記録で数える
+  const fixed = !subj && HR_ONLY.includes(cls) ? Object.keys(HR_MINE).find((s) => HR_MINE[s] === cls) : '';
+  const want = fixed || (hist.all ? '' : subj);
+  const items = (byDay ? histDay(no, subjsOf(want)) : histMine(cls, no)).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.p - b.p);
+  // 前の分（日付なし）
+  let bl = [];
+  if (!byDay) { const b = (base[cls] || {})[no]; if (b) bl.push(`前の分 ${b}回`); }
+  else for (const s of (subjsOf(want) || Object.keys(HR))) { const k = HR_MINE[s] || 'HR' + s, b = (base[k] || {})[no]; if (b) bl.push(want ? `前の分 ${b}回` : `${s} ${b}`); }
+  const title = byDay ? `2B ${no}番${want ? ' ' + want : '（全科目）'}` : `${CLASSES[cls].label || cls} ${CLASSES[cls].subj} ${no}番`;
+  $('#hiH').textContent = title;
+  const n = items.reduce((a, x) => a + x.cnt, 0);
+  if (byDay && !want) $('#hiSum').textContent = `アプリの欠課 ${n}コマ（全科目の合計）`;
+  else { const t = byDay ? tallyHR(want) : tallyMine(cls), x = t[no] || blank(); $('#hiSum').textContent = `欠課 計${x.all}（前の分${x.b}＋アプリ${x.n}）・遅刻${x.遅}・早退${x.早}`; }
+  const tog = $('#hiTog'); tog.hidden = !(byDay && subj && !fixed);
+  if (!tog.hidden) tog.innerHTML = `<button type="button" data-hall="0" class="${hist.all ? '' : 'on'}">${subj}だけ</button><button type="button" data-hall="1" class="${hist.all ? 'on' : ''}">全科目</button>`;
+  let last = '', h = '';
+  if (bl.length) h += `<h4>1学期など（前の分・日付なし）</h4><div class="it base">${bl.join('・')}${want || !byDay ? '' : '（科目ごとの回数）'}</div>`;
+  for (const [j, x] of items.entries()) {
+    const mon = x.d.slice(5, 7); if (mon !== last) { h += `<h4>${Number(mon)}月</h4>`; last = mon; }
+    h += `<button type="button" class="it hi" data-hgo="${j}">${jpDate(x.d)}${x.p ? ` ${x.p}限` : ''}<em class="${x.cnt ? 'cnt' : ''}">${x.tag}${x.cnt ? (byDay ? ` 欠課${x.cnt}` : ' 欠課') : ''}</em>${x.detail ? `<small>${x.detail}</small>` : ''}</button>`;
+  }
+  if (!items.length) h += '<p class="empty">アプリの記録では、休んだ日・遅刻・早退はありません。</p>';
+  $('#hiBody').innerHTML = h;
+  $('#hiNote').textContent = `${byDay ? '2Bの担任の記録（' + jpDate(dayFrom()) + '〜）' : 'この授業の記録（' + jpDate(fromOf(cls)) + '〜）'}。青＝欠課に数える。日付を押すと、${byDay ? 'その日' : 'その授業'}を開いて直せます。`;
+  $('#hiBody').onclick = (e) => { const b = e.target.closest('[data-hgo]'); if (b) histGo(items[Number(b.dataset.hgo)].go); };
+  tog.onclick = (e) => { const b = e.target.closest('[data-hall]'); if (b) { hist.all = b.dataset.hall === '1'; drawHist(); } };
+}
+function histGo(g) {
+  // 小窓を閉じ（その履歴は集計の画面に差し替え）、授業・担任の画面へ。戻ると集計に帰る
+  closeSheets(true); history.replaceState({ tab: 'sum' }, '');
+  if (g.t === 'class') { fill = null; cur = { date: g.date, p: g.p, cls: g.cls }; picked = true; askOther = null; show('class'); }
+  else { dfill = false; dkey = g.date; askOther = null; show('day'); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-hno]'); if (!b || !b.closest('#sBody')) return;
+  openHist(b.dataset.hno, b.dataset.hcls, b.dataset.hsub);
 });
 // 前の記録を読み込む（2026-12-04 本人「どっちの欄でも読めるように直して」＝上の「前の分の欠課」の欄に貼っても、この形なら同じに読む）
 function loadPast(txt, msg) {
