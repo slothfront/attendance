@@ -35,6 +35,8 @@ h1 .num{font-weight:800}
 .c b{position:absolute;top:3px;right:4px;font:700 10px/1 'Noto Sans JP';color:var(--blue)}
 .c.欠 b,.c.公 b,.c.停 b,.c.忌 b{color:#fff}
 .c b.over{background:var(--ink);color:#fff;padding:2px 3px;border-radius:3px}
+.c i{position:absolute;top:4px;left:5px;font:900 14px/1 'Noto Sans JP';font-style:normal;opacity:.8}
+i.ji{font:700 .8em/1 'Noto Sans JP';font-style:normal;margin-left:3px}
 .sum{display:flex;gap:8px;margin:4px 12px;flex-wrap:wrap}
 .sum span{background:var(--sky);border-radius:20px;padding:4px 10px;font-weight:700;font-size:14px}
 .note{margin:8px 14px;font-size:13px;color:var(--mute);line-height:1.7}
@@ -242,6 +244,10 @@ table.tl td.k button.no{border:0;background:none;padding:0;font:inherit;color:in
   <label class="f" for="baseTxt">前の分の欠課（数え始めの前日まで・フジ子が用意した文を貼る）</label>
   <textarea id="baseTxt" placeholder="2A: 3=2 7=5&#10;2B総探: 12=1&#10;HR原価計算: 5=3"></textarea>
   <button class="sbtn" type="button" id="baseLoad">読み込む</button> <span id="baseMsg" class="note"></span>
+  <label class="f" for="jiTxt">番号の横の字（名字の1文字目・フジ子が用意した文を貼る）</label>
+  <textarea id="jiTxt" placeholder="2A: 1=青 2=朝 3=有&#10;2B: 1=芦 …"></textarea>
+  <button class="sbtn" type="button" id="jiLoad">読み込む</button> <span id="jiMsg" class="note"></span>
+  <p class="note" style="margin:6px 0">1人だけ直すときは、その番号の字を書き換えて「読み込む」。書いたクラスだけ入れ替わります（書いていないクラスはそのまま）。字を消したいクラスは「2A:」だけの行にする。</p>
   <label class="f" for="dayTxt">前の記録（2学期・フジ子が用意した文を貼る）</label>
   <textarea id="dayTxt" placeholder="担任の前の日 2026-09-02〜2026-11-18&#10;2B: 10=1 …&#10;2026-09-02 {…}"></textarea>
   <button class="sbtn" type="button" id="dayLoad">読み込む</button> <span id="dayMsg" class="note"></span>
@@ -378,7 +384,7 @@ function renderClass() {
     if (!shown(cur.cls, i)) continue;
     const code = r.m[i] || '', left = lim - (ab[i] || 0);
     const warn = left <= 0 ? '<b class="over">未履修</b>' : left <= warnAt(C.unit) ? `<b>あと${left}回</b>` : '';
-    tiles += `<button class="c ${code}" type="button" data-no="${i}" aria-label="${i}番 ${code ? CODE_NAME[code] : '出席'}">${i}${code ? `<s>${code}</s>` : ''}${warn}</button>`;
+    tiles += `<button class="c ${code}" type="button" data-no="${i}" aria-label="${i}番${ji(cur.cls, i)} ${code ? CODE_NAME[code] : '出席'}">${jiTag(cur.cls, i)}${i}${code ? `<s>${code}</s>` : ''}${warn}</button>`;
   }
   const cnt = {}; Object.values(r.m).forEach((v) => cnt[v] = (cnt[v] || 0) + 1);
   const sum = CODES.filter((k) => cnt[k]).map((k) => `<span>${CODE_NAME[k]} ${cnt[k]}</span>`).join('');
@@ -609,7 +615,7 @@ function closeSheets(fromHistory) {
 document.querySelectorAll('.sheet').forEach((s) => s.addEventListener('click', (e) => { if (e.target === s || e.target.closest('[data-close]')) closeSheets(); }));
 function openMark(no) {
   const now = (recs[keyOf(cur)] || { m: {} }).m[no] || '';
-  $('#markH').textContent = `${no}番`;
+  $('#markH').textContent = `${no}番${jiSp(cur.cls, no)}`;
   $('#markOpts').innerHTML = CODES.map((k) => `<button type="button" class="${k}k${now === k ? ' on' : ''}" data-code="${k}">${CODE_NAME[k]}</button>`).join('') +
     `<button type="button" data-code="">取り消し</button>`;
   $('#markOpts').onclick = (e) => { const b = e.target.closest('[data-code]'); if (!b) return; setMark(no, b.dataset.code); closeSheets(); };
@@ -651,8 +657,13 @@ function openSets() {
   $('#baseMsg').textContent = '';
   $('#baseLoad').onclick = () => { if (isPast($('#baseTxt').value)) { loadPast($('#baseTxt').value, '#baseMsg'); return; }
     const r = parseBase($('#baseTxt').value); if (r.err) { $('#baseMsg').textContent = r.err; return; }
-    for (const k of Object.keys(base)) if (k.startsWith('欠番') && !(k in r.base)) r.base[k] = base[k];   // 文に書いていない欠番は残す
+    for (const k of Object.keys(base)) if (isMeta(k) && !(k in r.base)) r.base[k] = base[k];   // 文に書いていない欠番・字は残す
     base = r.base; store.set('att-base', base); dirty('b'); $('#baseTxt').value = baseToText(); $('#baseMsg').textContent = `${r.n}件を読み込みました。`; renderClass(); renderDay(); renderSum(); };
+  $('#jiTxt').value = jiToText(); $('#jiMsg').textContent = '';
+  $('#jiLoad').onclick = () => { const r = parseJi($('#jiTxt').value); if (r.err) { $('#jiMsg').textContent = r.err; return; }
+    if (!Object.keys(r.ji).length) { $('#jiMsg').textContent = '字の行がありません。'; return; }
+    for (const k in r.ji) { if (Object.keys(r.ji[k]).length) base[k] = r.ji[k]; else delete base[k]; }
+    store.set('att-base', base); dirty('b'); $('#jiTxt').value = jiToText(); $('#jiMsg').textContent = `${Object.keys(r.ji).map((k) => k.slice(1)).join('・')}の字を${r.n}件読み込みました。`; renderClass(); renderDay(); renderSum(); };
   $('#dayTxt').value = ''; $('#dayMsg').textContent = '';
   $('#dayLoad').onclick = () => loadPast($('#dayTxt').value, '#dayMsg');
   $('#gasUrl').value = gas;
@@ -846,7 +857,7 @@ function renderDay() {
   for (let i = 1; i <= n; i++) {
     if (!shown('2B', i)) continue;
     const t = tileOf(r.m[i]);
-    tiles += `<button class="c ${t.cls}" type="button" data-no="${i}" aria-label="${i}番 ${t.tag || '出席'}">${i}${t.tag ? `<s>${t.tag}</s>` : ''}</button>`;
+    tiles += `<button class="c ${t.cls}" type="button" data-no="${i}" aria-label="${i}番${ji('2B', i)} ${t.tag || '出席'}">${jiTag('2B', i)}${i}${t.tag ? `<s>${t.tag}</s>` : ''}</button>`;
   }
   // あとで足す：まだ来ていない人（来た限をその場で押せる）・遅刻・早退の人
   const nos = Object.keys(r.m).map(Number).sort((a, b) => a - b);
@@ -855,7 +866,7 @@ function renderDay() {
     const btns = (st.s === '未' || st.s === '遅') ? `<span class="ps">${ps.map(({ p }) => `<button type="button" data-no="${no}" data-in="${p}" class="${st.in === p ? 'on' : ''}" aria-label="${p}限から来た">${p}</button>`).join('')}</span>` : '';
     const fx = Object.assign({}, st.fix || {}), midIn = st.in && fx[st.in] === '遅', midOut = st.out && fx[st.out] === '早';
     if (midIn) delete fx[st.in]; if (midOut) delete fx[st.out];
-    return `<div class="it"><span class="no">${no}</span><span class="st">${st.s === '未' ? 'まだ・何限から→' : st.s === '遅' && !st.in ? '遅刻・何限から→' : [st.in ? `${st.in}限${midIn ? 'の途中' : ''}から` : '', st.out ? `${st.out}限${midOut ? 'の途中' : ''}まで` : '', Object.keys(fx).length ? '限ごとに直した' : ''].filter(Boolean).join('・')}</span>${btns}<button class="more" type="button" data-more="${no}">くわしく</button></div>`;
+    return `<div class="it"><span class="no">${no}${jiAfter('2B', no)}</span><span class="st">${st.s === '未' ? 'まだ・何限から→' : st.s === '遅' && !st.in ? '遅刻・何限から→' : [st.in ? `${st.in}限${midIn ? 'の途中' : ''}から` : '', st.out ? `${st.out}限${midOut ? 'の途中' : ''}まで` : '', Object.keys(fx).length ? '限ごとに直した' : ''].filter(Boolean).join('・')}</span>${btns}<button class="more" type="button" data-more="${no}">くわしく</button></div>`;
   }).join('');
   // 限ごとのまとめ（出席簿と照らす用）
   const per = {}; ps.forEach(({ p }) => per[p] = {});
@@ -923,7 +934,7 @@ let dno = 0;
 function fillDay(no) {
   dno = no;
   const ps = dayPeriods(dkey), st = dayRec().m[no] || {}, pc = perCodes(st, ps);
-  $('#dmH').textContent = `${no}番　${jpDate(dkey)}`;
+  $('#dmH').textContent = `${no}番${jiSp('2B', no)}　${jpDate(dkey)}`;
   $('#dmAll').innerHTML = ['欠', '公', '停', '忌', '未'].map((k) => `<button type="button" class="${k === '未' ? '' : k + 'k'}${st.s === k ? ' on' : ''}" data-all="${k}"${k === '未' ? ' style="font-size:14px;white-space:nowrap"' : ''}>${k === '未' ? 'まだ来ていない' : CODE_NAME[k]}</button>`).join('') +
     `<button type="button" data-all="">取り消し</button>`;
   const fx = st.fix || {};
@@ -1020,14 +1031,14 @@ function rowsOf(t, n, unit, ok, cls, subj) {
   for (let i = 1; i <= n; i++) {
     if (cls && !shown(cls, i)) continue;
     const x = t[i] || blank(), left = L - x.all, on = !ok || ok(i), c = !on ? '' : left <= 0 ? 'over' : left <= warnAt(unit) ? 'warn' : '';
-    h += `<tr class="${c}"><td class="k"><button type="button" class="no" data-hno="${i}" data-hcls="${cls || ''}" data-hsub="${subj || ''}" aria-label="${i}番の休んだ日">${i}</button></td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${!on ? '—' : left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
+    h += `<tr class="${c}"><td class="k"><button type="button" class="no" data-hno="${i}" data-hcls="${cls || ''}" data-hsub="${subj || ''}" aria-label="${i}番${ji(cls, i)}の休んだ日">${i}${jiAfter(cls, i)}</button></td><td>${x.b || ''}</td><td>${x.n || ''}</td><td class="k">${x.all || ''}</td><td class="left">${!on ? '—' : left <= 0 ? '未履修' : left}</td><td>${x.遅 || ''}</td><td>${x.早 || ''}</td></tr>`;
   }
   return `<table class="tl"><tr><th>番号</th><th>前の分</th><th>アプリ</th><th>計</th><th>あと</th><th>遅刻</th><th>早退</th></tr>${h}</table>`;
 }
 function watchOf(list) {   // [{no, label, all, left}]
   if (!list.length) return '<p class="note">気をつける人はいません。</p>';
   return '<div class="watch">' + list.sort((a, b) => a.left - b.left || a.no - b.no).map((w) =>
-    `<div class="${w.left <= 0 ? 'over' : ''}"><b data-hno="${w.no}" data-hcls="${w.cls || ''}" data-hsub="${w.label || ''}" role="button" tabindex="0">${w.no}</b>${w.label}　計${w.all}<span class="l">${w.left <= 0 ? '未履修' : 'あと' + w.left}</span></div>`).join('') + '</div>';
+    `<div class="${w.left <= 0 ? 'over' : ''}"><b data-hno="${w.no}" data-hcls="${w.cls || ''}" data-hsub="${w.label || ''}" role="button" tabindex="0">${w.no}${jiAfter(w.cls || '2B', w.no)}</b>${w.label}　計${w.all}<span class="l">${w.left <= 0 ? '未履修' : 'あと' + w.left}</span></div>`).join('') + '</div>';
 }
 function renderSum() {
   document.querySelectorAll('[data-seg]').forEach((b) => b.classList.toggle('on', b.dataset.seg === seg));
@@ -1101,7 +1112,7 @@ function drawHist() {
   let bl = [];
   if (!byDay) { const b = (base[cls] || {})[no]; if (b) bl.push(`前の分 ${b}回`); }
   else for (const s of (subjsOf(want) || Object.keys(HR))) { const k = HR_MINE[s] || 'HR' + s, b = (base[k] || {})[no]; if (b) bl.push(want ? `前の分 ${b}回` : `${s} ${b}`); }
-  const title = byDay ? `2B ${no}番${want ? ' ' + want : '（全科目）'}` : `${CLASSES[cls].label || cls} ${CLASSES[cls].subj} ${no}番`;
+  const title = byDay ? `2B ${no}番${jiSp('2B', no)}${want ? ' ' + want : '（全科目）'}` : `${CLASSES[cls].label || cls} ${CLASSES[cls].subj} ${no}番${jiSp(cls, no)}`;
   $('#hiH').textContent = title;
   const n = items.reduce((a, x) => a + x.cnt, 0);
   if (byDay && !want) $('#hiSum').textContent = `アプリの欠課 ${n}コマ（全科目の合計）`;
@@ -1168,12 +1179,37 @@ function normRecs() {
 // 2Bの欠番は担任・2B科人・2B総探に共通。欠番の番号は、番号のタイル・集計の表・気をつける人に出さない
 const gapKey = (cls) => '欠番' + (cls === '2B総探' ? '2B' : cls);
 const shown = (cls, no) => !(base[gapKey(cls)] || {})[no];
+// 番号の横の字（2026-12-11 本人「出席番号だけだと誰かわからないから漢字一文字入れたい」）：名字の1文字目。前の分の「字2A」に**文字の番号（コードポイント）**で持つ
+// （置き場のGASは前の分の値を数で持つため＝GASの直しは不要。公開のコードには書かない）。2Bは担任・2B科人・2B総探に共通
+const jiKey = (cls) => '字' + (cls === '2B総探' ? '2B' : cls);
+const isMeta = (k) => k.startsWith('欠番') || k.startsWith('字');
+const ji = (cls, no) => { const c = Number((base[jiKey(cls)] || {})[no]); return c > 32 ? String.fromCodePoint(c).replace(/[<>&"']/g, '') : ''; };
+const jiSp = (cls, no) => { const j = ji(cls, no); return j ? ' ' + j : ''; };
+const jiTag = (cls, no) => { const j = ji(cls, no); return j ? `<i>${j}</i>` : ''; };
+const jiAfter = (cls, no) => { const j = ji(cls, no); return j ? `<i class="ji">${j}</i>` : ''; };
+function parseJi(txt) {
+  const out = {}; let n = 0;
+  for (const raw of txt.split('\n')) {
+    const line = raw.trim(); if (!line) continue;
+    const m = line.match(/^字?([^:：]+)[:：](.*)$/); if (!m) return { err: `読めない行：${line}` };
+    const c = m[1].trim(); if (!CLASSES[c] || c === '2B総探') return { err: `知らないクラス：${c}（2A・2B・2C・2D・3C）` };
+    const k = jiKey(c); out[k] = {};
+    for (const pr of m[2].trim().split(/[\s,、]+/).filter(Boolean)) {
+      const q = pr.match(/^(\d{1,2})[=＝](.+)$/), ch = q ? Array.from(q[2]) : [];
+      if (!q || ch.length !== 1 || /[<>&"'\s]/.test(ch[0])) return { err: `読めない所：${pr}（番号=字 の形・字は1文字）` };
+      out[k][String(Number(q[1]))] = ch[0].codePointAt(0); n++;
+    }
+  }
+  return { ji: out, n };
+}
+const jiToText = () => Object.keys(base).filter((k) => k.startsWith('字')).map((k) => `${k.slice(1)}: ${Object.entries(base[k]).map(([no, c]) => `${no}=${String.fromCodePoint(Number(c))}`).join(' ')}`).join('\n');
 function parseBase(txt) {
   const out = {}; let n = 0;
   for (const raw of txt.split('\n')) {
     const line = raw.trim(); if (!line) continue;
     const m = line.match(/^([^:：]+)[:：](.*)$/); if (!m) return { err: `読めない行：${line}` };
     const k = m[1].trim();
+    if (k.startsWith('字')) return { err: '字の行は「番号の横の字」の欄に貼ってください' };
     if (k.startsWith('欠番') && CLASSES[k.slice(2)]) { out[k] = {}; for (const pr of m[2].trim().split(/[\s,、]+/).filter(Boolean)) { const q = pr.match(/^(\d+)$/); if (!q) return { err: `読めない所：${pr}（欠番の番号）` }; out[k][q[1]] = 1; } continue; }
     if (k === '会計') { out[k] = {}; for (const pr of m[2].trim().split(/\s+/).filter(Boolean)) { const q = pr.match(/^(\d+)(=\d+)?$/); if (!q) return { err: `読めない所：${pr}（会計コースの番号）` }; out[k][q[1]] = 1; } continue; }
     if (k.startsWith('HR') && HR_MINE[k.slice(2)]) return { err: `${k}は「${HR_MINE[k.slice(2)]}」で書いてください（自分の授業と同じ数）` };
@@ -1217,7 +1253,7 @@ function parseDays(txt) {
   if (!nd && !nr) return { err: '日ごと・授業ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
   return { days: d, recs: r, base: b, nd, nr, ver };
 }
-const baseToText = () => Object.entries(base).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' || k.startsWith('欠番') ? no : `${no}=${c}`).join(' ')}`).join('\n');
+const baseToText = () => Object.entries(base).filter(([k]) => !k.startsWith('字')).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' || k.startsWith('欠番') ? no : `${no}=${c}`).join(' ')}`).join('\n');
 
 // ===== 送る・取り直す（GAS＝スプレッドシートと授業カレンダー。送るのは番号と区分だけ） =====
 let gas = store.get('att-gas', '');
