@@ -90,6 +90,8 @@ table.sz .gl{font-size:12px;color:var(--mute);font-weight:700;white-space:nowrap
 table.sz .gw{display:flex;align-items:center;gap:8px}
 .c.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
 .c.遅早{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
+.c.特{background:repeating-linear-gradient(135deg,var(--sky) 0 7px,#fff 7px 14px);box-shadow:inset 0 0 0 3px var(--ink)}
+.c.特 s{color:var(--ink)}
 .c.保{background:#fff;color:var(--blue);outline:3px dashed var(--blue);outline-offset:-3px}
 .later .ps button.mid{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
 .later .ps button.hk1{background:var(--blue);color:#fff}
@@ -140,6 +142,11 @@ table.pp em{font-style:normal;font-weight:900;margin-right:2px}
 .prow button{min-width:72px;height:38px;border:0;border-radius:6px;background:var(--sky);font-weight:900;cursor:pointer}
 .prow button.欠{background:var(--blue);color:#fff}.prow button.遅{background:var(--yellow)}.prow button.早{background:#fff;box-shadow:inset 0 0 0 3px var(--ink)}.prow button.公,.prow button.停,.prow button.忌{background:var(--ink);color:#fff}.prow button.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
 .opts.p6{grid-template-columns:repeat(4,1fr)}
+.opts.tkno{grid-template-columns:repeat(6,1fr);gap:6px}
+.opts.tkno button{padding:10px 0;font-size:15px}
+#tkList .tk{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:700}
+#tkList .tk b{font:800 20px/1 'Archivo';min-width:40px}
+#tkList .tk button{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;cursor:pointer}
 .opts.p6 button{font-size:15px;white-space:nowrap}
 .opts button.mid{grid-column:1/-1;font-size:14px;font-weight:700;background:#fff;border:2px solid var(--sky)}
 .opts button.mid.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -229,6 +236,16 @@ table.tl td.k button.no{border:0;background:none;padding:0;font:inherit;color:in
   <label class="f">何限から来た（前の限は欠課）</label><div class="opts p6" id="dmIn"></div>
   <label class="f">何限までいた（あとの限は欠課）</label><div class="opts p6" id="dmOut"></div>
   <label class="f">限ごと（押すとその限だけ変わる）</label><div id="dmPer"></div>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="tok" hidden><div class="panel" role="dialog" aria-labelledby="tkH">
+  <h2 id="tkH">特別指導の期間（2B）</h2>
+  <p class="note" style="margin:0 0 4px">期間中は担任の記録では出席（学校には来ている）、授業は欠課に数えます。番号に「特指」と出ます。土日は入れません。</p>
+  <div id="tkList"></div>
+  <label class="f">番号</label><div class="opts tkno" id="tkNo"></div>
+  <label class="f" for="tkFrom">はじめ</label><input type="date" id="tkFrom">
+  <label class="f" for="tkTo">おわり</label><input type="date" id="tkTo">
+  <button class="big" type="button" id="tkOk" style="width:100%;margin:16px 0 0">登録する</button>
   <button class="close" type="button" data-close>閉じる</button>
 </div></div>
 <div class="sheet" id="pick" hidden><div class="panel" role="dialog" aria-labelledby="pickH">
@@ -615,6 +632,7 @@ document.addEventListener('click', (e) => {
   if (d) {
     if (lpFired) { lpFired = false; return; }
     const no = Number(d.dataset.no), now = kindOf(dayRec().m[no]);
+    if (now === '特') { toast(`${no}番は特別指導の期間です（直すときは下の「特別指導の期間」から。長押しでこの日だけ取り消し）`); return; }
     const rec = kindRec(DCYCLE[(DCYCLE.indexOf(now) + 1) % DCYCLE.length]), ps0 = dayPeriods(dkey);
     // 遅刻ははじめから「1限から」（2026-12-15 本人「多くの遅刻が１限には間に合っているからデフォで１限から」）。授業の無い日は限なし
     if (rec.s === '遅' && ps0.length) rec.in = ps0[0].p;
@@ -834,8 +852,9 @@ const DFILL = '2026-11-19';
 // （その読み込みで2Bの前の分も1学期だけに入れ替わる。読み込む前はこの日より前の担任の記録が無いので、前の分と2重にはならない）
 const DCOUNT = '2026-09-02';
 const dayFrom = () => DCOUNT < from ? DCOUNT : from;
-const WHOLE = ['欠', '公', '停', '忌'];
-const DCODE_NAME = Object.assign({ 未: 'まだ', 保: '保健室', 保途: '保健室（途中から）' }, CODE_NAME);
+// 特＝特別指導（2026-12-15 本人「特別指導期間は学校には来ている」→2Bだけ・担任の記録では出席・授業は欠課）。期間の日の s に入れる
+const WHOLE = ['欠', '公', '停', '忌', '特'];
+const DCODE_NAME = Object.assign({ 未: 'まだ', 保: '保健室', 保途: '保健室（途中から）', 特: '特別指導' }, CODE_NAME);
 // 担任のタイルを押す順（2026-12-14 本人「番号タッチで遅刻、早退、保健室、公欠、忌引全部ローテーション…長押しで取り消し」・出停は最後）
 const DCYCLE = ['', '欠', '遅', '早', '保', '公', '忌', '停'];
 function kindOf(st) {
@@ -890,6 +909,47 @@ function setDay(no, patch, replace) {
   r.at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay();
   if (!$('#dmark').hidden) fillDay(no);
 }
+// ===== 特別指導の期間（2026-12-15 本人「特別指導が何日から何日なのか登録する画面が欲しい」）=====
+// 期間の平日ごとに days[日付].m[番号] = { s: '特' } を入れる（置き場・別の端末へはいつもの担任の記録として届く）。一覧は連続した平日をまとめて出す
+const isWd = (k) => ![0, 6].includes(new Date(k + 'T00:00').getDay());
+const nextWd = (k) => { const d = new Date(k + 'T00:00'); do d.setDate(d.getDate() + 1); while (!isWd(ymd(d))); return ymd(d); };
+const onlyTok = (r) => { const v = Object.values(r.m || {}); return v.length > 0 && v.every((x) => x.s === '特'); };
+function tokPeriods() {
+  const by = {};
+  for (const d of Object.keys(days).sort()) for (const no in days[d].m) if (days[d].m[no].s === '特') (by[no] = by[no] || []).push(d);
+  const out = [];
+  for (const no in by) { let a = by[no][0], b = a; for (const d of by[no].slice(1)) { if (nextWd(b) === d) b = d; else { out.push({ no: Number(no), from: a, to: b }); a = b = d; } } out.push({ no: Number(no), from: a, to: b }); }
+  return out.sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : x.no - y.no));
+}
+function tokSet(no, from, to, on) {
+  let n = 0;
+  for (let k = isWd(from) ? from : nextWd(from), i = 0; k <= to && i < 200; k = nextWd(k), i++) {
+    const r = days[k] || (on ? (days[k] = { m: {} }) : null); if (!r) continue;
+    if (on) r.m[no] = { s: '特' }; else if (r.m[no] && r.m[no].s === '特') delete r.m[no]; else continue;
+    r.at = Date.now(); dirty('d:' + k); n++;
+  }
+  saveDays(); return n;
+}
+let tkNo = 0;
+function openTok(swap) {
+  const md = (k) => jpDate(k).replace(/（.）/, '');
+  const L = tokPeriods();
+  $('#tkList').innerHTML = L.length ? L.map((x, i) => `<div class="tk"><b>${x.no}</b><span>${md(x.from)}${x.to !== x.from ? '〜' + md(x.to) : ''}</span><button type="button" data-tkdel="${i}">消す</button></div>`).join('') : '<p class="note" style="margin:6px 0 0">登録している期間はありません。</p>';
+  $('#tkNo').innerHTML = Array.from({ length: sizes['2B'] }, (_, i) => i + 1).filter((i) => shown('2B', i)).map((i) => `<button type="button" data-tkno="${i}" class="${tkNo === i ? 'on' : ''}">${i}</button>`).join('');
+  if (!$('#tkFrom').value) $('#tkFrom').value = dkey;
+  if (!$('#tkTo').value) $('#tkTo').value = $('#tkFrom').value;
+  $('#tkNo').onclick = (e) => { const b = e.target.closest('[data-tkno]'); if (!b) return; tkNo = Number(b.dataset.tkno); $('#tkNo').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+  $('#tkFrom').onchange = () => { if ($('#tkTo').value < $('#tkFrom').value) $('#tkTo').value = $('#tkFrom').value; };
+  $('#tkList').onclick = (e) => { const b = e.target.closest('[data-tkdel]'); if (!b) return; const x = L[Number(b.dataset.tkdel)];
+    tokSet(x.no, x.from, x.to, false); renderDay(); openTok(true); toast(`${x.no}番の特別指導（${md(x.from)}〜${md(x.to)}）を消しました`, () => { tokSet(x.no, x.from, x.to, true); renderDay(); }); };
+  $('#tkOk').onclick = () => {
+    const f = $('#tkFrom').value, t = $('#tkTo').value;
+    if (!tkNo) { toast('番号を選んでください'); return; }
+    if (!f || !t || t < f) { toast('はじめとおわりの日付を入れてください'); return; }
+    const n = tokSet(tkNo, f, t, true); renderDay(); toast(`${tkNo}番を特別指導に（平日${n}日）`); tkNo = 0; $('#tkFrom').value = ''; $('#tkTo').value = ''; openTok(true);
+  };
+  openSheet('tok', swap);
+}
 // 長押し＝取り消し（2026-12-14 本人）。6秒だけ元に戻せる
 let tTimer = 0;
 function toast(msg, undo) {
@@ -907,6 +967,7 @@ function clearDay(no) {
 function tileOf(st) {
   if (!st || (!st.s && !st.out && !st.fix && !st.hk)) return { cls: '', tag: '' };
   if (st.s === '公') { const k = pkSel(st, dayPeriods(dkey)); if (k.length) return { cls: '公', tag: `公${k.join('・')}限` }; }
+  if (st.s === '特') return { cls: '特', tag: '特指' };
   if (WHOLE.includes(st.s)) return { cls: st.s, tag: st.s };
   if (st.s === '未') return { cls: '未', tag: 'まだ' };
   if (st.hk) { const h = Object.keys(st.hk).map(Number).sort((a, b) => a - b); return { cls: '保', tag: h.length ? `保${h.join('・')}限` : '保健室' }; }
@@ -965,11 +1026,11 @@ function renderDay() {
   // 限ごとのまとめ（出席簿と照らす用）
   const per = {}; ps.forEach(({ p }) => per[p] = {});
   for (const no of nos) { const pc = perCodes(r.m[no], ps); for (const p in pc) if (pc[p]) (per[p][pc[p]] = per[p][pc[p]] || []).push(no); }
-  const order = ['欠', '未', '遅', '早', '保', '保途', '公', '停', '忌'];
+  const order = ['欠', '未', '遅', '早', '保', '保途', '公', '停', '忌', '特'];
   const rows = ps.map(({ p, s }) => `<tr><td>${p}限 ${s}</td><td>${order.filter((k) => per[p][k]).map((k) => `<em>${DCODE_NAME[k]}</em>${per[p][k].join('・')}`).join('　') || '全員'}</td></tr>`).join('');
   const cnt = {}; nos.forEach((no) => { const m = r.m[no], k = m.hk && !WHOLE.includes(m.s) ? '保' : m.s || (m.out ? '早' : ''); if (k) cnt[k] = (cnt[k] || 0) + 1; if (m.s === '遅' && m.out) cnt['早'] = (cnt['早'] || 0) + 1; });
   const sum = order.filter((k) => cnt[k]).map((k) => `<span>${k === '未' ? 'まだ来ていない' : DCODE_NAME[k]} ${cnt[k]}</span>`).join('');
-  const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
+  const done = r.at && !onlyTok(r) ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
   $('#dBody').innerHTML = dfill ? dbar + `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     `<button class="big" type="button" id="dfGo">${di >= DL.length - 1 ? '入れた（これで最後）' : '入れた・次の日へ ›'}</button>` +
     `<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>` +
@@ -977,9 +1038,10 @@ function renderDay() {
     (later ? `<h3>遅刻・早退・保健室</h3><div class="later">${later}</div>` : '') +
     (noCls ? '' : `<h3>限ごと</h3><table class="pp">${rows}</table>`) + howTo(`出席簿を見て番号を押す：1回で欠席・2回で遅刻（はじめは1限から）・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出たかは下の「来た」「帰った」の数字（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから下の数字でその限を押す。全員出席の日も押さずに「次の日へ」。`)
   : `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
-    (r.at ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
+    (r.at && !onlyTok(r) ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
     (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
     (noCls ? '' : `<h3>限ごと</h3><table class="pp">${rows}</table>`) +
+    `<button class="sub" type="button" id="tkOpen">特別指導の期間${tokPeriods().filter((x) => x.to >= ymd(new Date())).length ? `（いま・これから ${tokPeriods().filter((x) => x.to >= ymd(new Date())).length}件）` : ''}</button>` +
     `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>` + howTo(`番号を押す：1回で欠席・2回で遅刻（はじめは1限から）・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから数字でその限を押す。まだ来ていない・限ごとの直しは「くわしく」。${done}`);
 }
 // ===== 担任の前の日をまとめて入れる =====
@@ -1011,6 +1073,7 @@ function openDfList() {
 }
 document.addEventListener('click', (e) => {
   const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'tkOpen') { openTok(); return; }
   if (id === 'dfStart') { history.pushState({ tab: 'day', dfill: true }, ''); dfillGo('first'); return; }
   if (!dfill) return;
   const L = dfillList(), i = L.indexOf(dkey);
@@ -1107,7 +1170,7 @@ function dayTally(subj, t, ok) {
     const ps = dayPeriods(d).filter((x) => x.s === subj && ok(d, x.p)); if (!ps.length) continue;
     for (const [no, st] of Object.entries(r.m)) {
       const pc = perCodes(st, ps);
-      for (const { p, only } of ps) { if (only === '流通' && kaikei(Number(no))) continue; const c = pc[p]; if (COUNTS.includes(c) || c === '未' || c === '保') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); if (c === '保途') add(t, no, '早', 1); }
+      for (const { p, only } of ps) { if (only === '流通' && kaikei(Number(no))) continue; const c = pc[p]; if (COUNTS.includes(c) || c === '未' || c === '保' || c === '特') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); if (c === '保途') add(t, no, '早', 1); }
     }
   }
   return t;
@@ -1185,8 +1248,8 @@ function histDay(no, subjs) {   // 2Bの担任の記録（subjs＝絞る科目�
     if (!ps.length) continue;
     const pc = perCodes(st, ps), hit = ps.filter((x) => pc[x.p]);
     if (!hit.length) { if (st.s === '遅' && !st.in) out.push({ d, p: 0, cnt: 0, tag: '遅刻（何限からが入っていない）', detail: '', go: { t: 'day', date: d } }); continue; }
-    const cnt = hit.filter((x) => COUNTS.includes(pc[x.p]) || pc[x.p] === '未' || pc[x.p] === '保').length;
-    const tag = WHOLE.includes(st.s) ? CODE_NAME[st.s] : st.s === '未' ? 'まだ来ていない' : [st.s === '遅' && st.in ? `${st.in}限から` : '', st.out ? `${st.out}限まで` : '', st.hk && Object.keys(st.hk).length ? '保健室' : ''].filter(Boolean).join('・') || '限ごと';
+    const cnt = hit.filter((x) => COUNTS.includes(pc[x.p]) || pc[x.p] === '未' || pc[x.p] === '保' || pc[x.p] === '特').length;
+    const tag = WHOLE.includes(st.s) ? DCODE_NAME[st.s] : st.s === '未' ? 'まだ来ていない' : [st.s === '遅' && st.in ? `${st.in}限から` : '', st.out ? `${st.out}限まで` : '', st.hk && Object.keys(st.hk).length ? '保健室' : ''].filter(Boolean).join('・') || '限ごと';
     const detail = hit.map((x) => `${x.p}限 ${x.s} ${DCODE_NAME[pc[x.p]] || pc[x.p]}`).join('・');
     out.push({ d, p: 0, cnt, tag, detail, go: { t: 'day', date: d } });
   }
