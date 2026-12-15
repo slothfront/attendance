@@ -145,6 +145,8 @@ table.pp em{font-style:normal;font-weight:900;margin-right:2px}
 .opts.tkno{grid-template-columns:repeat(6,1fr);gap:6px}
 .opts.tkno button{padding:10px 0;font-size:15px}
 #tkList .tk{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:700}
+#tkList .tk em{font-style:normal;color:var(--blue);font-weight:900}
+.tkn{margin:6px 0 0;font-weight:900;font-size:16px;color:var(--blue)}
 #tkList .tk b{font:800 20px/1 'Archivo';min-width:40px}
 #tkList .tk button{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;cursor:pointer}
 .opts.p6 button{font-size:15px;white-space:nowrap}
@@ -240,11 +242,11 @@ table.tl td.k button.no{border:0;background:none;padding:0;font:inherit;color:in
 </div></div>
 <div class="sheet" id="tok" hidden><div class="panel" role="dialog" aria-labelledby="tkH">
   <h2 id="tkH">特別指導の期間（2B）</h2>
-  <p class="note" style="margin:0 0 4px">期間中は担任の記録では出席（学校には来ている）、授業は欠課に数えます。番号に「特指」と出ます。土日は入れません。</p>
+  <p class="note" style="margin:0 0 4px">期間中は担任の記録では出席（学校には来ている）、授業は欠課に数えます。番号に「特指」と出ます。日数は土日も入れて数えます。</p>
   <div id="tkList"></div>
   <label class="f">番号</label><div class="opts tkno" id="tkNo"></div>
   <label class="f" for="tkFrom">はじめ</label><input type="date" id="tkFrom">
-  <label class="f" for="tkTo">おわり</label><input type="date" id="tkTo">
+  <label class="f" for="tkTo">おわり</label><input type="date" id="tkTo"><p class="tkn" id="tkN"></p>
   <button class="big" type="button" id="tkOk" style="width:100%;margin:16px 0 0">登録する</button>
   <button class="close" type="button" data-close>閉じる</button>
 </div></div>
@@ -910,20 +912,23 @@ function setDay(no, patch, replace) {
   if (!$('#dmark').hidden) fillDay(no);
 }
 // ===== 特別指導の期間（2026-12-15 本人「特別指導が何日から何日なのか登録する画面が欲しい」）=====
-// 期間の平日ごとに days[日付].m[番号] = { s: '特' } を入れる（置き場・別の端末へはいつもの担任の記録として届く）。一覧は連続した平日をまとめて出す
+// 期間の毎日（土日も）に days[日付].m[番号] = { s: '特' } を入れる（置き場・別の端末へはいつもの担任の記録として届く）。一覧は続いた日をまとめて、土日も入れた日数を出す（2026-12-15 本人「何日か自動で計算して。土日も数えて」）
 const isWd = (k) => ![0, 6].includes(new Date(k + 'T00:00').getDay());
-const nextWd = (k) => { const d = new Date(k + 'T00:00'); do d.setDate(d.getDate() + 1); while (!isWd(ymd(d))); return ymd(d); };
+const nextDay = (k) => { const d = new Date(k + 'T00:00'); d.setDate(d.getDate() + 1); return ymd(d); };
+// b の次の日から d の前の日までが土日だけなら続き（前の版は平日だけに入れていたため）
+const joined = (b, d) => { for (let k = nextDay(b), i = 0; k < d; k = nextDay(k), i++) if (isWd(k) || i > 3) return false; return true; };
+const nDays = (a, b) => Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 864e5) + 1;
 const onlyTok = (r) => { const v = Object.values(r.m || {}); return v.length > 0 && v.every((x) => x.s === '特'); };
 function tokPeriods() {
   const by = {};
   for (const d of Object.keys(days).sort()) for (const no in days[d].m) if (days[d].m[no].s === '特') (by[no] = by[no] || []).push(d);
   const out = [];
-  for (const no in by) { let a = by[no][0], b = a; for (const d of by[no].slice(1)) { if (nextWd(b) === d) b = d; else { out.push({ no: Number(no), from: a, to: b }); a = b = d; } } out.push({ no: Number(no), from: a, to: b }); }
+  for (const no in by) { let a = by[no][0], b = a; for (const d of by[no].slice(1)) { if (joined(b, d)) b = d; else { out.push({ no: Number(no), from: a, to: b }); a = b = d; } } out.push({ no: Number(no), from: a, to: b }); }
   return out.sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : x.no - y.no));
 }
 function tokSet(no, from, to, on) {
   let n = 0;
-  for (let k = isWd(from) ? from : nextWd(from), i = 0; k <= to && i < 200; k = nextWd(k), i++) {
+  for (let k = from, i = 0; k <= to && i < 200; k = nextDay(k), i++) {
     const r = days[k] || (on ? (days[k] = { m: {} }) : null); if (!r) continue;
     if (on) r.m[no] = { s: '特' }; else if (r.m[no] && r.m[no].s === '特') delete r.m[no]; else continue;
     r.at = Date.now(); dirty('d:' + k); n++;
@@ -934,19 +939,21 @@ let tkNo = 0;
 function openTok(swap) {
   const md = (k) => jpDate(k).replace(/（.）/, '');
   const L = tokPeriods();
-  $('#tkList').innerHTML = L.length ? L.map((x, i) => `<div class="tk"><b>${x.no}</b><span>${md(x.from)}${x.to !== x.from ? '〜' + md(x.to) : ''}</span><button type="button" data-tkdel="${i}">消す</button></div>`).join('') : '<p class="note" style="margin:6px 0 0">登録している期間はありません。</p>';
+  $('#tkList').innerHTML = L.length ? L.map((x, i) => `<div class="tk"><b>${x.no}</b><span>${md(x.from)}${x.to !== x.from ? '〜' + md(x.to) : ''}　<em>${nDays(x.from, x.to)}日間</em></span><button type="button" data-tkdel="${i}">消す</button></div>`).join('') : '<p class="note" style="margin:6px 0 0">登録している期間はありません。</p>';
   $('#tkNo').innerHTML = Array.from({ length: sizes['2B'] }, (_, i) => i + 1).filter((i) => shown('2B', i)).map((i) => `<button type="button" data-tkno="${i}" class="${tkNo === i ? 'on' : ''}">${i}</button>`).join('');
   if (!$('#tkFrom').value) $('#tkFrom').value = dkey;
   if (!$('#tkTo').value) $('#tkTo').value = $('#tkFrom').value;
   $('#tkNo').onclick = (e) => { const b = e.target.closest('[data-tkno]'); if (!b) return; tkNo = Number(b.dataset.tkno); $('#tkNo').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
-  $('#tkFrom').onchange = () => { if ($('#tkTo').value < $('#tkFrom').value) $('#tkTo').value = $('#tkFrom').value; };
+  const showN = () => { const f = $('#tkFrom').value, t = $('#tkTo').value; $('#tkN').textContent = f && t && t >= f ? `${nDays(f, t)}日間（土日も入れて）` : ''; };
+  $('#tkFrom').onchange = () => { if ($('#tkTo').value < $('#tkFrom').value) $('#tkTo').value = $('#tkFrom').value; showN(); };
+  $('#tkTo').onchange = showN; $('#tkTo').oninput = showN; $('#tkFrom').oninput = $('#tkFrom').onchange; showN();
   $('#tkList').onclick = (e) => { const b = e.target.closest('[data-tkdel]'); if (!b) return; const x = L[Number(b.dataset.tkdel)];
     tokSet(x.no, x.from, x.to, false); renderDay(); openTok(true); toast(`${x.no}番の特別指導（${md(x.from)}〜${md(x.to)}）を消しました`, () => { tokSet(x.no, x.from, x.to, true); renderDay(); }); };
   $('#tkOk').onclick = () => {
     const f = $('#tkFrom').value, t = $('#tkTo').value;
     if (!tkNo) { toast('番号を選んでください'); return; }
     if (!f || !t || t < f) { toast('はじめとおわりの日付を入れてください'); return; }
-    const n = tokSet(tkNo, f, t, true); renderDay(); toast(`${tkNo}番を特別指導に（平日${n}日）`); tkNo = 0; $('#tkFrom').value = ''; $('#tkTo').value = ''; openTok(true);
+    tokSet(tkNo, f, t, true); renderDay(); toast(`${tkNo}番を特別指導に（${nDays(f, t)}日間）`); tkNo = 0; $('#tkFrom').value = ''; $('#tkTo').value = ''; openTok(true);
   };
   openSheet('tok', swap);
 }
