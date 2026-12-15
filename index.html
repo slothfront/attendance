@@ -85,6 +85,14 @@ table.sz .gl{font-size:12px;color:var(--mute);font-weight:700;white-space:nowrap
 table.sz .gw{display:flex;align-items:center;gap:8px}
 .c.未{background:#fff;box-shadow:inset 0 0 0 3px var(--blue);color:var(--blue)}
 .c.遅早{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
+.c.保{background:#fff;color:var(--blue);outline:3px dashed var(--blue);outline-offset:-3px}
+.later .ps button.mid{background:var(--yellow);box-shadow:inset 0 0 0 3px var(--ink)}
+.later .ps button.hk1{background:var(--blue);color:#fff}
+.later .ps button.hk2{background:#fff;color:var(--blue);box-shadow:inset 0 0 0 3px var(--blue)}
+.later .ps small{display:block;font-size:9px;font-weight:900;line-height:1;margin-top:1px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;font-weight:700;z-index:40;max-width:92vw}
+.toast[hidden]{display:none}
+.toast button{border:0;background:var(--yellow);color:var(--ink);border-radius:6px;padding:6px 10px;font-weight:900;cursor:pointer}
 .dnav{display:flex;align-items:center;gap:6px}
 .dnav button{border:2px solid var(--ink);background:#fff;border-radius:6px;width:40px;height:36px;font-weight:900;font-size:18px;cursor:pointer}
 .dnav input{width:auto;padding:5px 8px;font-size:15px;font-weight:700}
@@ -569,7 +577,7 @@ let lp = null, lpFired = false;
 document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('.g .c'); if (!b) return;
   lpFired = false; clearTimeout(lp);
-  lp = setTimeout(() => { lpFired = true; (b.closest('#dgrid') ? openDay : openMark)(Number(b.dataset.no)); }, 500);
+  lp = setTimeout(() => { lpFired = true; if (b.closest('#dgrid')) clearDay(Number(b.dataset.no)); else openMark(Number(b.dataset.no)); }, 500);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, () => clearTimeout(lp)));
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.g .c')) e.preventDefault(); });
@@ -587,16 +595,22 @@ document.addEventListener('click', (e) => {
   const d = e.target.closest('#dgrid .c');
   if (d) {
     if (lpFired) { lpFired = false; return; }
-    const no = Number(d.dataset.no), st = dayRec().m[no] || {}, k = dkey + '#' + no;
-    if (askOther === k) { askOther = null; setDay(no, {}, true); }
-    else if (!st.s && !st.in && !st.out && !st.fix) setDay(no, { s: '欠' });
-    else if (st.s === '欠' && !st.fix) setDay(no, { s: '遅' }, true);
-    else { askOther = k; openDay(no); }
+    const no = Number(d.dataset.no), now = kindOf(dayRec().m[no]);
+    setDay(no, kindRec(DCYCLE[(DCYCLE.indexOf(now) + 1) % DCYCLE.length]), true);
     return;
   }
   if (e.target.id === 'dAllOk') { dayRec(true).at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay(); return; }
-  const q = e.target.closest('[data-in]');
-  if (q) { const no = Number(q.dataset.no), p = Number(q.dataset.in); setDay(no, { s: '遅', in: p }); return; }
+  const q = e.target.closest('[data-in],[data-out]');
+  if (q) {   // 1回目＝その限から／まで・2回目＝その限の途中・3回目＝途中を外す
+    const no = Number(q.dataset.no), st = dayRec().m[no] || {}, isIn = 'in' in q.dataset, p = Number(isIn ? q.dataset.in : q.dataset.out);
+    const key = isIn ? 'in' : 'out', code = isIn ? '遅' : '早', fix = Object.assign({}, st.fix || {});
+    if (st[key] !== p) { if (st[key] && fix[st[key]] === code) delete fix[st[key]]; setDay(no, isIn ? { s: '遅', in: p, fix } : { s: st.s === '遅' ? '遅' : '早', out: p, fix }); }
+    else { if (fix[p] === code) delete fix[p]; else fix[p] = code; setDay(no, { fix }); }
+    return;
+  }
+  const hq = e.target.closest('[data-hk]');
+  if (hq) { const no = Number(hq.dataset.no), p = Number(hq.dataset.hk), st = dayRec().m[no] || {}, hk = Object.assign({}, st.hk || {});
+    const v = ((hk[p] || 0) + 1) % 3; if (v) hk[p] = v; else delete hk[p]; setDay(no, { hk }); return; }
   const mo = e.target.closest('[data-more]'); if (mo) { openDay(Number(mo.dataset.more)); return; }
   if (e.target.id === 'allOk') { const k = keyOf(cur); recs[k] = recs[k] || { m: {} }; recs[k].at = Date.now(); saveRecs(); dirty('r:' + k); renderClass(); }
 });
@@ -791,7 +805,18 @@ const DFILL = '2026-11-19';
 const DCOUNT = '2026-09-02';
 const dayFrom = () => DCOUNT < from ? DCOUNT : from;
 const WHOLE = ['欠', '公', '停', '忌'];
-const DCODE_NAME = Object.assign({ 未: 'まだ' }, CODE_NAME);
+const DCODE_NAME = Object.assign({ 未: 'まだ', 保: '保健室', 保途: '保健室（途中から）' }, CODE_NAME);
+// 担任のタイルを押す順（2026-12-14 本人「番号タッチで遅刻、早退、保健室、公欠、忌引全部ローテーション…長押しで取り消し」・出停は最後）
+const DCYCLE = ['', '欠', '遅', '早', '保', '公', '忌', '停'];
+function kindOf(st) {
+  if (!st) return '';
+  if (WHOLE.includes(st.s)) return st.s;
+  if (st.hk) return '保';
+  if (st.s === '遅' || st.s === '未') return '遅';
+  if (st.s === '早' || st.out) return '早';
+  return '';
+}
+const kindRec = (k) => k === '保' ? { hk: {} } : k ? { s: k } : {};
 // days[日付] = { at, m: { 番号: { s: 欠|未|遅|公|停|忌|'', in: 来た限, out: 帰った限, fix: { 限: 区分 } } } }
 let days = store.get('att-days', {});
 // 日付のキーをそろえる（初めのGASはシートが日付に変えた「Thu Dec 03 2026 …」を返していた＝2026-12-03）
@@ -814,6 +839,8 @@ function perCodes(st, ps) {
     else if (st.s === '未') c = '未';
     else if (st.s === '遅' && st.in) c = p < st.in ? '欠' : '';   // 「n限から」＝その限は出席（2026-12-03 本人「休み時間に来たり帰ったりするのを反映しずらい」→A1）
     if (st.out && !WHOLE.includes(st.s) && st.s !== '未' && p > st.out) c = '欠';   // 「n限まで」＝その限まで出席
+    // 保健室（2026-12-14 本人選択＝欠課に数える）：その限ずっと＝保（欠課）・途中から＝保途（早退と同じく1回）
+    if (st.hk && st.hk[p] && !WHOLE.includes(st.s)) c = st.hk[p] === 2 ? '保途' : '保';
     // 授業の途中に来た・帰ったときは、その限を限ごとの手直し（fix）で遅・早にする
     if (st.fix && st.fix[p] !== undefined) c = st.fix[p];
     o[p] = c;
@@ -824,17 +851,33 @@ function setDay(no, patch, replace) {
   const r = dayRec(true), st = replace ? {} : Object.assign({}, r.m[no] || {});
   Object.assign(st, patch);
   if (!st.s) { delete st.in; }
-  if (WHOLE.includes(st.s) || st.s === '未') { delete st.in; delete st.out; }
+  if (WHOLE.includes(st.s) || st.s === '未') { delete st.in; delete st.out; delete st.hk; }
   for (const k of Object.keys(st)) if (st[k] === undefined || st[k] === null || st[k] === '') delete st[k];
   if (st.fix && !Object.keys(st.fix).length) delete st.fix;
   if (Object.keys(st).length) r.m[no] = st; else delete r.m[no];
   r.at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay();
   if (!$('#dmark').hidden) fillDay(no);
 }
+// 長押し＝取り消し（2026-12-14 本人）。6秒だけ元に戻せる
+let tTimer = 0;
+function toast(msg, undo) {
+  clearTimeout(tTimer); $('#tMsg').textContent = msg; $('#tUndo').hidden = !undo; $('#toast').hidden = false;
+  $('#tUndo').onclick = () => { $('#toast').hidden = true; if (undo) undo(); };
+  tTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
+}
+function clearDay(no) {
+  const old = dayRec().m[no]; if (!old) return;
+  const keep = JSON.parse(JSON.stringify(old)), k = dkey;
+  setDay(no, {}, true);
+  if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) {}
+  toast(`${no}番を取り消しました`, () => { if (dkey !== k) { dkey = k; } setDay(no, keep, true); });
+}
 function tileOf(st) {
-  if (!st || (!st.s && !st.out && !st.fix)) return { cls: '', tag: '' };
+  if (!st || (!st.s && !st.out && !st.fix && !st.hk)) return { cls: '', tag: '' };
   if (WHOLE.includes(st.s)) return { cls: st.s, tag: st.s };
   if (st.s === '未') return { cls: '未', tag: 'まだ' };
+  if (st.hk) { const h = Object.keys(st.hk).map(Number).sort((a, b) => a - b); return { cls: '保', tag: h.length ? `保${h.join('・')}限` : '保健室' }; }
+  if (st.s === '早' && !st.out) return { cls: '早', tag: '早退' };
   if (st.s === '遅' && !st.in) return { cls: '遅', tag: st.out ? `遅刻〜${st.out}限` : '遅刻' };
   if (st.s === '遅' && st.out) return { cls: '遅早', tag: `${st.in}〜${st.out}限` };
   if (st.s === '遅') return { cls: '遅', tag: `${st.in}限〜` };
@@ -861,30 +904,42 @@ function renderDay() {
   }
   // あとで足す：まだ来ていない人（来た限をその場で押せる）・遅刻・早退の人
   const nos = Object.keys(r.m).map(Number).sort((a, b) => a - b);
-  const later = nos.filter((no) => ['未', '遅'].includes(r.m[no].s) || r.m[no].out || r.m[no].fix).map((no) => {
-    const st = r.m[no], t = tileOf(st);
-    const btns = (st.s === '未' || st.s === '遅') ? `<span class="ps">${ps.map(({ p }) => `<button type="button" data-no="${no}" data-in="${p}" class="${st.in === p ? 'on' : ''}" aria-label="${p}限から来た">${p}</button>`).join('')}</span>` : '';
-    const fx = Object.assign({}, st.fix || {}), midIn = st.in && fx[st.in] === '遅', midOut = st.out && fx[st.out] === '早';
-    if (midIn) delete fx[st.in]; if (midOut) delete fx[st.out];
-    return `<div class="it"><span class="no">${no}${jiAfter('2B', no)}</span><span class="st">${st.s === '未' ? 'まだ・何限から→' : st.s === '遅' && !st.in ? '遅刻・何限から→' : [st.in ? `${st.in}限${midIn ? 'の途中' : ''}から` : '', st.out ? `${st.out}限${midOut ? 'の途中' : ''}まで` : '', Object.keys(fx).length ? '限ごとに直した' : ''].filter(Boolean).join('・')}</span>${btns}<button class="more" type="button" data-more="${no}">くわしく</button></div>`;
+  // 限の数字：1回＝その限から（来た）／まで（帰った）・同じ数字をもう1回＝その限の途中・もう1回で戻る（2026-12-14 本人「時間２回タッチで途中から」）
+  // 保健室：1回＝その限ずっと・2回＝途中から・3回で外す（何限でも足せる）
+  const later = nos.filter((no) => { const st = r.m[no]; return !WHOLE.includes(st.s) && (['未', '遅', '早'].includes(st.s) || st.out || st.fix || st.hk); }).map((no) => {
+    const st = r.m[no], fx0 = st.fix || {};
+    const pb = (attr, on, mid, label) => ps.map(({ p }) => `<button type="button" data-no="${no}" ${attr}="${p}" class="${on === p ? (mid ? 'mid' : 'on') : ''}" aria-label="${p}限${label}${on === p && mid ? '（途中）' : ''}">${p}${on === p && mid ? '<small>途中</small>' : ''}</button>`).join('');
+    let btns = '', txt = '';
+    if (st.hk) {
+      btns = ps.map(({ p }) => { const v = st.hk[p] || 0; return `<button type="button" data-no="${no}" data-hk="${p}" class="${v ? 'hk' + v : ''}" aria-label="${p}限 保健室${v === 2 ? '（途中から）' : v ? '' : 'なし'}">${p}${v === 2 ? '<small>途中</small>' : ''}</button>`; }).join('');
+      const h = Object.keys(st.hk).map(Number).sort((a, b) => a - b);
+      txt = h.length ? '保健室・' + h.map((p) => p + '限' + (st.hk[p] === 2 ? '途中から' : '')).join('・') : '保健室・何限→';
+    } else if (st.s === '未' || st.s === '遅') {
+      btns = pb('data-in', st.in, st.in && fx0[st.in] === '遅', 'から来た');
+      txt = st.s === '未' ? 'まだ・何限から→' : !st.in ? '遅刻・何限から→' : `${st.in}限${fx0[st.in] === '遅' ? 'の途中' : ''}から` + (st.out ? `・${st.out}限まで` : '');
+    } else if (st.s === '早' || st.out) {
+      btns = pb('data-out', st.out, st.out && fx0[st.out] === '早', 'まで出た');
+      txt = !st.out ? '早退・何限まで→' : `${st.out}限${fx0[st.out] === '早' ? 'の途中' : ''}まで`;
+    } else txt = '限ごとに直した';
+    return `<div class="it"><span class="no">${no}${jiAfter('2B', no)}</span><span class="st">${txt}</span>${btns ? `<span class="ps">${btns}</span>` : ''}<button class="more" type="button" data-more="${no}">くわしく</button></div>`;
   }).join('');
   // 限ごとのまとめ（出席簿と照らす用）
   const per = {}; ps.forEach(({ p }) => per[p] = {});
   for (const no of nos) { const pc = perCodes(r.m[no], ps); for (const p in pc) if (pc[p]) (per[p][pc[p]] = per[p][pc[p]] || []).push(no); }
-  const order = ['欠', '未', '遅', '早', '公', '停', '忌'];
+  const order = ['欠', '未', '遅', '早', '保', '保途', '公', '停', '忌'];
   const rows = ps.map(({ p, s }) => `<tr><td>${p}限 ${s}</td><td>${order.filter((k) => per[p][k]).map((k) => `<em>${DCODE_NAME[k]}</em>${per[p][k].join('・')}`).join('　') || '全員'}</td></tr>`).join('');
-  const cnt = {}; nos.forEach((no) => { const k = r.m[no].s || (r.m[no].out ? '早' : ''); if (k) cnt[k] = (cnt[k] || 0) + 1; if (r.m[no].s === '遅' && r.m[no].out) cnt['早'] = (cnt['早'] || 0) + 1; });
-  const sum = order.filter((k) => cnt[k]).map((k) => `<span>${k === '未' ? 'まだ来ていない' : CODE_NAME[k]} ${cnt[k]}</span>`).join('');
+  const cnt = {}; nos.forEach((no) => { const m = r.m[no], k = m.hk && !WHOLE.includes(m.s) ? '保' : m.s || (m.out ? '早' : ''); if (k) cnt[k] = (cnt[k] || 0) + 1; if (m.s === '遅' && m.out) cnt['早'] = (cnt['早'] || 0) + 1; });
+  const sum = order.filter((k) => cnt[k]).map((k) => `<span>${k === '未' ? 'まだ来ていない' : DCODE_NAME[k]} ${cnt[k]}</span>`).join('');
   const done = r.at ? `${new Date(r.at).getHours()}:${pad(new Date(r.at).getMinutes())} に記録しました。` : 'まだ記録していません。';
   $('#dBody').innerHTML = dfill ? dbar + `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     `<button class="big" type="button" id="dfGo">${di >= DL.length - 1 ? '入れた（これで最後）' : '入れた・次の日へ ›'}</button>` +
     `<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>` +
-    `<p class="note">出席簿を見て、欠席は1回・遅刻は2回押す（何限から来たかは下の数字）。早退などは3回目の一覧で「何限まで」を選ぶ（その前・後の限は欠課。休み時間に来た・帰ったならその限は出席）。4回で元に戻る。全員出席の日も押さずに「次の日へ」。${dkey === '2026-11-30' ? '<br>この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。' : ''}${sendNote()}</p>` +
-    (later ? `<h3>遅刻・早退</h3><div class="later">${later}</div>` : '') +
+    `<p class="note">出席簿を見て番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出たかは下の数字（同じ数字をもう1回押すと、その限の途中）。全員出席の日も押さずに「次の日へ」。${dkey === '2026-11-30' ? '<br>この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。' : ''}${sendNote()}</p>` +
+    (later ? `<h3>遅刻・早退・保健室</h3><div class="later">${later}</div>` : '') +
     `<h3>限ごと</h3><table class="pp">${rows}</table>`
   : `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     (r.at ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
-    `<p class="note">1回で欠席・2回で遅刻（何限から来たかは下の数字を押す）・3回でその他（早退・公欠・まだ来ていないなど）・4回で元に戻る。授業の途中に来た・帰ったときだけ、その他の「途中」を押す。${done}${sendNote()}</p>` +
+    `<p class="note">番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（同じ数字をもう1回で、その限の途中）。まだ来ていない・限ごとの直しは「くわしく」。${done}${sendNote()}</p>` +
     (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
     `<h3>限ごと</h3><table class="pp">${rows}</table>` +
     `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>`;
@@ -955,7 +1010,7 @@ function openDay(no) {
     setDay(dno, { s: WHOLE.includes(st.s) || st.s === '未' ? '' : st.s, out: p || undefined, fix: undefined }); };
   $('#dmPer').onclick = (e) => { const b = e.target.closest('[data-per]'); if (!b) return;
     const p = Number(b.dataset.per), st = dayRec().m[dno] || {}, now = perCodes(st, dayPeriods(dkey))[p] || '';
-    const cyc = ['', '欠', '遅', '早', '公', '停', '忌'], next = cyc[(cyc.indexOf(now) + 1) % cyc.length];
+    const cyc = ['', '欠', '遅', '早', '保', '公', '停', '忌'], next = cyc[(cyc.indexOf(now) + 1) % cyc.length];
     const fix = Object.assign({}, st.fix || {}); fix[p] = next;
     const base = perCodes(Object.assign({}, st, { fix: undefined }), dayPeriods(dkey))[p] || '';
     if (next === base) delete fix[p];
@@ -1013,7 +1068,7 @@ function dayTally(subj, t, ok) {
     const ps = dayPeriods(d).filter((x) => x.s === subj && ok(d, x.p)); if (!ps.length) continue;
     for (const [no, st] of Object.entries(r.m)) {
       const pc = perCodes(st, ps);
-      for (const { p, only } of ps) { if (only === '流通' && kaikei(Number(no))) continue; const c = pc[p]; if (COUNTS.includes(c) || c === '未') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); }
+      for (const { p, only } of ps) { if (only === '流通' && kaikei(Number(no))) continue; const c = pc[p]; if (COUNTS.includes(c) || c === '未' || c === '保') add(t, no, 'n', 1); if (c === '遅' || c === '早') add(t, no, c, 1); if (c === '保途') add(t, no, '早', 1); }
     }
   }
   return t;
@@ -1091,8 +1146,8 @@ function histDay(no, subjs) {   // 2Bの担任の記録（subjs＝絞る科目�
     if (!ps.length) continue;
     const pc = perCodes(st, ps), hit = ps.filter((x) => pc[x.p]);
     if (!hit.length) { if (st.s === '遅' && !st.in) out.push({ d, p: 0, cnt: 0, tag: '遅刻（何限からが入っていない）', detail: '', go: { t: 'day', date: d } }); continue; }
-    const cnt = hit.filter((x) => COUNTS.includes(pc[x.p]) || pc[x.p] === '未').length;
-    const tag = WHOLE.includes(st.s) ? CODE_NAME[st.s] : st.s === '未' ? 'まだ来ていない' : [st.s === '遅' && st.in ? `${st.in}限から` : '', st.out ? `${st.out}限まで` : ''].filter(Boolean).join('・') || '限ごと';
+    const cnt = hit.filter((x) => COUNTS.includes(pc[x.p]) || pc[x.p] === '未' || pc[x.p] === '保').length;
+    const tag = WHOLE.includes(st.s) ? CODE_NAME[st.s] : st.s === '未' ? 'まだ来ていない' : [st.s === '遅' && st.in ? `${st.in}限から` : '', st.out ? `${st.out}限まで` : '', st.hk && Object.keys(st.hk).length ? '保健室' : ''].filter(Boolean).join('・') || '限ごと';
     const detail = hit.map((x) => `${x.p}限 ${x.s} ${DCODE_NAME[pc[x.p]] || pc[x.p]}`).join('・');
     out.push({ d, p: 0, cnt, tag, detail, go: { t: 'day', date: d } });
   }
@@ -1358,5 +1413,6 @@ pullToRefresh(async () => {
 normRecs(); cur = autoPick(); renderClass(); renderDay(); renderSum(); sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');
 </script>
+<div class="toast" id="toast" hidden role="status"><span id="tMsg"></span><button type="button" id="tUndo">元に戻す</button></div>
 </body>
 </html>
