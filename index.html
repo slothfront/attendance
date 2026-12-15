@@ -23,6 +23,11 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 header{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:6px solid var(--ink)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 header small{font-size:13px;font-weight:700}
+/* 担任：スクロールしても日付の帯を上に残す（2026-12-15 本人「スクロールしても前後の日に行けるようにしてほしい」）。下がったら大きい見出しを畳む */
+#tab-day header{position:sticky;top:0;z-index:6;background:var(--bg)}
+#tab-day header.mini h1{display:none}
+#tab-day header.mini{padding-bottom:8px}
+.tt .noc{grid-column:1/-1;font-weight:700}
 h1{margin:2px 0 0;font-weight:900;font-size:32px;line-height:1.1;letter-spacing:-.01em}
 h1 .num{font-weight:800}
 .pill{font-weight:700;font-size:13px;background:var(--sky);border:0;border-radius:6px;padding:8px 10px;cursor:pointer;white-space:nowrap}
@@ -105,6 +110,10 @@ table.sz .gw{display:flex;align-items:center;gap:8px}
 .tt b{font:800 15px/1 'Archivo';margin-right:4px}
 h3{margin:18px 14px 6px;font-size:15px;font-weight:900}
 .later{margin:0 12px;border-top:2px solid var(--ink)}
+.howto{margin:14px 12px 4px;font-size:13px;color:var(--mute)}
+.howto summary{cursor:pointer;font-weight:700;padding:6px 0}
+.howto summary b{color:var(--ink)}
+.howto .note{margin:4px 0 0}
 .later .it{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .later .no{font:800 22px/1 'Archivo';min-width:44px}
 .later .st{font-weight:700;font-size:13px;min-width:70px}
@@ -606,7 +615,10 @@ document.addEventListener('click', (e) => {
   if (d) {
     if (lpFired) { lpFired = false; return; }
     const no = Number(d.dataset.no), now = kindOf(dayRec().m[no]);
-    setDay(no, kindRec(DCYCLE[(DCYCLE.indexOf(now) + 1) % DCYCLE.length]), true);
+    const rec = kindRec(DCYCLE[(DCYCLE.indexOf(now) + 1) % DCYCLE.length]), ps0 = dayPeriods(dkey);
+    // 遅刻ははじめから「1限から」（2026-12-15 本人「多くの遅刻が１限には間に合っているからデフォで１限から」）。授業の無い日は限なし
+    if (rec.s === '遅' && ps0.length) rec.in = ps0[0].p;
+    setDay(no, rec, true);
     return;
   }
   if (e.target.id === 'dAllOk') { dayRec(true).at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay(); return; }
@@ -616,7 +628,8 @@ document.addEventListener('click', (e) => {
     const key = isIn ? 'in' : 'out', code = isIn ? '遅' : '早', fix = Object.assign({}, st.fix || {});
     if (st[key] !== p) { if (st[key] && fix[st[key]] === code) delete fix[st[key]]; setDay(no, isIn ? { s: '遅', in: p, fix } : { s: st.s === '遅' ? '遅' : '早', out: p, fix }); }
     else if (fix[p] !== code) { fix[p] = code; setDay(no, { fix }); }
-    else { delete fix[p]; const pt = { fix }; pt[key] = undefined; if (!isIn && st.s !== '遅') pt.s = '早'; setDay(no, pt); }   // 3回目＝外す（2026-12-15 遅刻かつ早退が入れにくかった）
+    else { delete fix[p]; const pt = { fix }; pt[key] = isIn ? (dayPeriods(dkey)[0] || {}).p : undefined;   // 遅刻は外すと「1限から」に戻る
+      if (!isIn && st.s !== '遅') pt.s = '早'; setDay(no, pt); }   // 3回目＝外す（2026-12-15 遅刻かつ早退が入れにくかった）
     return;
   }
   const pq = e.target.closest('[data-pk]');
@@ -912,10 +925,12 @@ function renderDay() {
   const DL = dfill ? dfillList() : [], di = DL.indexOf(dkey);
   const dbar = dfill ? `<div class="fbar"><button class="nv" type="button" id="dfPrev" aria-label="前の日"${di <= 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="dfList">${DL.filter((k) => days[k] && days[k].at).length}／${DL.length}日 入れた<small>一覧から選ぶ</small></button><button class="nv" type="button" id="dfNext" aria-label="次の日"${di >= DL.length - 1 ? ' disabled' : ''}>›</button></div>` : '';
   if (dfill) $('#dTtl').innerHTML = `2B ${jpDate(dkey)}${di >= 0 && r.at ? '<span class="fdone">入れた</span>' : ''}`;
-  if (!ps.length) { $('#dBody').innerHTML = dbar + '<p class="empty">この日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>' + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
+  // 授業の無い平日（行事など）も1日の出欠はつける（2026-12-15 本人「授業ない行事の日も出欠取らなきゃいけない」）。土日だけ「ありません」
+  const noCls = !ps.length, wk = new Date(dkey + 'T00:00').getDay();
+  if (noCls && (wk === 0 || wk === 6)) { $('#dBody').innerHTML = dbar + '<p class="empty">土日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>' + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
   const plan = PLANS[planOf(dkey)] || PLANS.normal, now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   const isToday = dkey === ymd(now);
-  const tt = ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
+  const tt = noCls ? '<div class="noc">授業なし（行事など）・1日の出欠だけ</div>' : ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
   let tiles = '';
   for (let i = 1; i <= n; i++) {
     if (!shown('2B', i)) continue;
@@ -926,7 +941,7 @@ function renderDay() {
   const nos = Object.keys(r.m).map(Number).sort((a, b) => a - b);
   // 限の数字：1回＝その限から（来た）／まで（帰った）・同じ数字をもう1回＝その限の途中・もう1回で戻る（2026-12-14 本人「時間２回タッチで途中から」）
   // 保健室：1回＝その限ずっと・2回＝途中から・3回で外す（何限でも足せる）
-  const later = nos.filter((no) => { const st = r.m[no]; return st.s === '公' || !WHOLE.includes(st.s) && (['未', '遅', '早'].includes(st.s) || st.out || st.fix || st.hk); }).map((no) => {
+  const later = noCls ? '' : nos.filter((no) => { const st = r.m[no]; return st.s === '公' || !WHOLE.includes(st.s) && (['未', '遅', '早'].includes(st.s) || st.out || st.fix || st.hk); }).map((no) => {
     const st = r.m[no], fx0 = st.fix || {};
     const pb = (attr, on, mid, label) => ps.map(({ p }) => `<button type="button" data-no="${no}" ${attr}="${p}" class="${on === p ? (mid ? 'mid' : 'on') : ''}" aria-label="${p}限${label}${on === p && mid ? '（途中）' : ''}">${p}${on === p && mid ? '<small>途中</small>' : ''}</button>`).join('');
     let btns = '', txt = '', rows2 = '';
@@ -958,15 +973,14 @@ function renderDay() {
   $('#dBody').innerHTML = dfill ? dbar + `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     `<button class="big" type="button" id="dfGo">${di >= DL.length - 1 ? '入れた（これで最後）' : '入れた・次の日へ ›'}</button>` +
     `<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>` +
-    `<p class="note">出席簿を見て番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出たかは下の「来た」「帰った」の数字（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから下の数字でその限を押す。全員出席の日も押さずに「次の日へ」。${dkey === '2026-11-30' ? '<br>この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。' : ''}${sendNote()}</p>` +
+    (dkey === '2026-11-30' ? '<p class="note">この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。</p>' : '') +
     (later ? `<h3>遅刻・早退・保健室</h3><div class="later">${later}</div>` : '') +
-    `<h3>限ごと</h3><table class="pp">${rows}</table>`
+    (noCls ? '' : `<h3>限ごと</h3><table class="pp">${rows}</table>`) + howTo(`出席簿を見て番号を押す：1回で欠席・2回で遅刻（はじめは1限から）・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出たかは下の「来た」「帰った」の数字（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから下の数字でその限を押す。全員出席の日も押さずに「次の日へ」。`)
   : `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     (r.at ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
-    `<p class="note">番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから数字でその限を押す。まだ来ていない・限ごとの直しは「くわしく」。${done}${sendNote()}</p>` +
     (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
-    `<h3>限ごと</h3><table class="pp">${rows}</table>` +
-    `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>`;
+    (noCls ? '' : `<h3>限ごと</h3><table class="pp">${rows}</table>`) +
+    `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>` + howTo(`番号を押す：1回で欠席・2回で遅刻（はじめは1限から）・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから数字でその限を押す。まだ来ていない・限ごとの直しは「くわしく」。${done}`);
 }
 // ===== 担任の前の日をまとめて入れる =====
 let dfill = false;
@@ -1043,8 +1057,9 @@ function openDay(no) {
 }
 // 今日へ戻る（2026-12-03 本人「過去を見ているページから今日にスキップするボタンが欲しい」）
 $('#dToday').onclick = () => { if (dfill) dfEnd(); else { dkey = ymd(new Date()); renderDay(); } scrollTo(0, 0); };
-// ‹ › ＝2Bの授業がある前・次の日（土日・休み・行事の日は飛ばす。2026-12-04 本人「右左の矢印で前回、次回にも簡単に移動できるように」）
-const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (w && w !== 6 && dayPeriods(ymd(d)).length) break; } dkey = ymd(d); askOther = null; renderDay(); };
+// ‹ › ＝前・次の平日（土日は飛ばす。2026-12-04 本人「右左の矢印で前回、次回にも簡単に移動できるように」→2026-12-15 行事の日も出欠を取るので平日は全部）
+addEventListener('scroll', () => { const h = document.querySelector('#tab-day header'); if (!h) return; if (scrollY > 120) h.classList.add('mini'); else if (scrollY < 20) h.classList.remove('mini'); }, { passive: true });
+const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (w && w !== 6) break; } dkey = ymd(d); askOther = null; renderDay(); };
 $('#dCal').onclick = () => openCal('day');
 $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
@@ -1340,6 +1355,11 @@ let queue = store.get('att-queue', {});   // 送れていない記録 { 'r:日�
 let syncAt = store.get('att-sync', 0), syncErr = '', syncing = false, pushT = null;
 function dirty(k) { queue[k] = Date.now(); store.set('att-queue', queue); clearTimeout(pushT); pushT = setTimeout(sync, 1200); }
 const unsent = () => Object.keys(queue).length;
+// 担任の画面の使い方は一番下に畳んでおく（2026-12-15 本人「毎回読まないしスクロールする手間が増えてる」）。送れていない記録があるときだけ見出しに件数
+function howTo(txt) {
+  const n = gas ? unsent() : 0;
+  return `<details class="howto"><summary>使い方${n ? `<b>・送れていない記録 ${n}件</b>` : ''}</summary><p class="note">${txt}${sendNote()}</p></details>`;
+}
 function sendNote() {
   if (!gas) return '<br>記録はこの端末の中だけです（設定で送る先を貼ると、スマホ・iPad・PCで同じ記録になります）。';
   return unsent() ? `<br><b>送れていない記録が${unsent()}件</b>あります。電波が戻ると送ります。` : '';
