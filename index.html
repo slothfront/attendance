@@ -113,6 +113,14 @@ h3{margin:18px 14px 6px;font-size:15px;font-weight:900}
 .later .ps button.on{background:var(--yellow)}
 .later .ps.pline{flex-basis:100%;align-items:center}
 .later .ps i{font-style:normal;font-size:12px;font-weight:800;color:var(--mute);min-width:3.2em}
+/* あとで足す＝横の広い画面では2列（2026-12-15 本人「あとで足す2列にして」・タブレット） */
+@media (min-width:560px){
+  .later{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+  .later .it{min-width:0;align-content:flex-start}
+  .later .ps.pline{flex-wrap:nowrap}
+  .later .ps.pline button{flex:1 1 0;min-width:0;max-width:44px}
+  .later .ps i{width:3.4em;min-width:0;flex:none}
+}
 .later .more{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;font-size:13px;cursor:pointer}
 table.pp{border-collapse:collapse;width:calc(100% - 24px);margin:0 12px}
 table.pp td{border-bottom:1px solid var(--line);padding:7px 4px;font-size:14px;vertical-align:top}
