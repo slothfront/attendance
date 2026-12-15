@@ -878,7 +878,11 @@ for (const k of Object.keys(days)) { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) continue
 const saveDays = () => store.set('att-days', days);
 let dkey = ymd(new Date());
 const dayRec = (make) => days[dkey] || (make ? (days[dkey] = { m: {} }) : { m: {} });
+// 祝日と長い休み（2026-12-15 本人「１１月２３日は祝日で休み」）。授業が入っている日は休みにしない
+const HOLI = { '2026-04-29': '昭和の日', '2026-05-04': 'みどりの日', '2026-05-05': 'こどもの日', '2026-05-06': '振替休日', '2026-07-20': '海の日', '2026-08-11': '山の日', '2026-09-21': '敬老の日', '2026-09-22': '国民の休日', '2026-09-23': '秋分の日', '2026-10-12': 'スポーツの日', '2026-11-03': '文化の日', '2026-11-23': '勤労感謝の日', '2027-01-01': '元日', '2027-01-11': '成人の日', '2027-02-11': '建国記念の日', '2027-02-23': '天皇誕生日', '2027-03-22': '振替休日' };
+const offDay = (k) => HOLI[k] || (k >= '2026-12-24' && k <= '2027-01-07' ? '冬休み' : '');
 function dayPeriods(key) {
+  if (!(key in DAY_TT) && offDay(key)) return [];   // 祝日・冬休み（その日だけの時間割に無い日）
   if (key in DAY_TT) return (DAY_TT[key] || []).map((x, i) => { const [s, only] = x.split('＠'); return only ? { p: i + 1, s, only } : { p: i + 1, s }; });
   const dow = new Date(key + 'T00:00').getDay() - 1, plan = PLANS[planOf(key)] || PLANS.normal;
   return (CLS[dow] || []).map((s, i) => ({ p: i + 1, s })).filter((x) => plan[x.p]);
@@ -993,9 +997,9 @@ function renderDay() {
   const DL = dfill ? dfillList() : [], di = DL.indexOf(dkey);
   const dbar = dfill ? `<div class="fbar"><button class="nv" type="button" id="dfPrev" aria-label="前の日"${di <= 0 ? ' disabled' : ''}>‹</button><button class="fl" type="button" id="dfList">${DL.filter((k) => days[k] && days[k].at).length}／${DL.length}日 入れた<small>一覧から選ぶ</small></button><button class="nv" type="button" id="dfNext" aria-label="次の日"${di >= DL.length - 1 ? ' disabled' : ''}>›</button></div>` : '';
   if (dfill) $('#dTtl').innerHTML = `2B ${jpDate(dkey)}${di >= 0 && r.at ? '<span class="fdone">入れた</span>' : ''}`;
-  // 授業の無い平日（行事など）も1日の出欠はつける（2026-12-15 本人「授業ない行事の日も出欠取らなきゃいけない」）。土日だけ「ありません」
-  const noCls = !ps.length, wk = new Date(dkey + 'T00:00').getDay();
-  if (noCls && (wk === 0 || wk === 6)) { $('#dBody').innerHTML = dbar + '<p class="empty">土日は2Bの授業がありません。‹ › か日付で、つける日を選んでください。</p>' + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
+  // 授業の無い平日（行事など）も1日の出欠はつける（2026-12-15 本人「授業ない行事の日も出欠取らなきゃいけない」）。土日・祝日・長い休みは「休み」
+  const noCls = !ps.length, wk = new Date(dkey + 'T00:00').getDay(), off = offDay(dkey);
+  if (noCls && (wk === 0 || wk === 6 || off)) { $('#dBody').innerHTML = dbar + `<p class="empty">${off ? `${jpDate(dkey)}は休み（${off}）。` : '土日は2Bの授業がありません。'}‹ › か日付で、つける日を選んでください。</p>` + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
   const plan = PLANS[planOf(dkey)] || PLANS.normal, now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   const isToday = dkey === ymd(now);
   const tt = noCls ? '<div class="noc">授業なし（行事など）・1日の出欠だけ</div>' : ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
@@ -1127,9 +1131,9 @@ function openDay(no) {
 }
 // 今日へ戻る（2026-12-03 本人「過去を見ているページから今日にスキップするボタンが欲しい」）
 $('#dToday').onclick = () => { if (dfill) dfEnd(); else { dkey = ymd(new Date()); renderDay(); } scrollTo(0, 0); };
-// ‹ › ＝前・次の平日（土日は飛ばす。2026-12-04 本人「右左の矢印で前回、次回にも簡単に移動できるように」→2026-12-15 行事の日も出欠を取るので平日は全部）
+// ‹ › ＝前・次の平日（土日・祝日・冬休みは飛ばす。2026-12-04 本人「右左の矢印で前回、次回にも簡単に移動できるように」→2026-12-15 行事の日も出欠を取るので平日は全部）
 addEventListener('scroll', () => { const h = document.querySelector('#tab-day header'); if (!h) return; if (scrollY > 120) h.classList.add('mini'); else if (scrollY < 20) h.classList.remove('mini'); }, { passive: true });
-const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (w && w !== 6) break; } dkey = ymd(d); askOther = null; renderDay(); };
+const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (w && w !== 6 && !(offDay(ymd(d)) && !dayPeriods(ymd(d)).length)) break; } dkey = ymd(d); askOther = null; renderDay(); };
 $('#dCal').onclick = () => openCal('day');
 $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
