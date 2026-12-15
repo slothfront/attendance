@@ -154,6 +154,12 @@ table.pp em{font-style:normal;font-weight:900;margin-right:2px}
 #tkList .tk em{font-style:normal;color:var(--blue);font-weight:900}
 .tkn{margin:6px 0 0;font-weight:900;font-size:16px;color:var(--blue)}
 #tkList .tk b{font:800 20px/1 'Archivo';min-width:40px}
+#kyList .tk{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:700}
+#kyList .tk em{font-style:normal;color:var(--blue);font-weight:900}
+#kyList .tk i{font-style:normal;font-size:13px;color:#666;font-weight:700}
+#kyList .tk button{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;cursor:pointer}
+#kyList h3{margin:14px 0 2px;font-size:15px}
+#kyName{width:100%;font-size:16px;padding:10px;border:2px solid var(--line);border-radius:8px;box-sizing:border-box}
 #tkList .tk button{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;cursor:pointer}
 .opts.p6 button{font-size:15px;white-space:nowrap}
 .opts button.mid{grid-column:1/-1;font-size:14px;font-weight:700;background:#fff;border:2px solid var(--sky)}
@@ -261,6 +267,17 @@ table.tl tr.tot td{border-top:2px solid var(--ink);border-bottom:0;font-weight:8
   <label class="f" for="tkFrom">はじめ</label><input type="date" id="tkFrom">
   <label class="f" for="tkTo">おわり</label><input type="date" id="tkTo"><p class="tkn" id="tkN"></p>
   <button class="big" type="button" id="tkOk" style="width:100%;margin:16px 0 0">登録する</button>
+  <button class="close" type="button" data-close>閉じる</button>
+</div></div>
+<div class="sheet" id="koyomi" hidden><div class="panel" role="dialog" aria-labelledby="kyH">
+  <h2 id="kyH">休みと登校日（2B 担任）</h2>
+  <p class="note" style="margin:0 0 4px">臨時の休み（平日を休みに）・登校日（土日・祝日を出欠をとる日に）・長期休業（期間）を足せます。スマホ・iPad・PCで同じになります。</p>
+  <div id="kyList"></div>
+  <label class="f">足すもの</label><div class="opts" id="kyKind"><button type="button" data-ky="休">臨時の休み</button><button type="button" data-ky="登">登校日</button><button type="button" data-ky="長">長期休業</button></div>
+  <label class="f" for="kyFrom">はじめ</label><input type="date" id="kyFrom">
+  <label class="f" for="kyTo">おわり（1日だけなら同じ日）</label><input type="date" id="kyTo"><p class="tkn" id="kyN"></p>
+  <label class="f" for="kyName">名前</label><input type="text" id="kyName" maxlength="20">
+  <button class="big" type="button" id="kyOk" style="width:100%;margin:16px 0 0">足す</button>
   <button class="close" type="button" data-close>閉じる</button>
 </div></div>
 <div class="sheet" id="pick" hidden><div class="panel" role="dialog" aria-labelledby="pickH">
@@ -549,8 +566,8 @@ function drawCal() {
     }
   }
   // 土日の登校日（行事）は月〜金の表に入らないので、下に並べる
-  if (cv.mode !== 'class') { const sd = Object.keys(SCHOOL_DAY).filter((k) => k.startsWith(cv.mon)).sort();
-    if (sd.length) h += `<div class="sat">土日の登校日${sd.map((k) => { const mk = dayMark(days[k]); return `<button type="button" class="${k <= today ? mk.c : ''}${k === dkey ? ' now' : ''}" data-cd="${k}">${jpDate(k).replace(/^\d+月/, '')} ${SCHOOL_DAY[k]}${k <= today && mk.t ? `<small>${mk.t}</small>` : ''}</button>`; }).join('')}</div>`; }
+  if (cv.mode !== 'class') { const sd = [...new Set(Object.keys(SCHOOL_DAY).concat(Object.keys(koy('登'))))].filter((k) => k.startsWith(cv.mon) && !isWd(k)).sort();
+    if (sd.length) h += `<div class="sat">土日の登校日${sd.map((k) => { const mk = dayMark(days[k]); return `<button type="button" class="${k <= today ? mk.c : ''}${k === dkey ? ' now' : ''}" data-cd="${k}">${jpDate(k).replace(/^\d+月/, '')} ${schoolDay(k)}${k <= today && mk.t ? `<small>${mk.t}</small>` : ''}</button>`; }).join('')}</div>`; }
   $('#cvGrid').innerHTML = h;
   $('#cvNote').textContent = cv.mode === 'class' ? '紺＝全員出席で記録済み・青＝欠席などあり（人数）・白＝まだ。授業の無い日を押すと、その日に授業を足せます。' : '紺＝全員出席で記録済み・青＝欠席などあり（人数）・白＝まだ。押すとその日を開きます。';
 }
@@ -898,9 +915,16 @@ const dayRec = (make) => days[dkey] || (make ? (days[dkey] = { m: {} }) : { m: {
 const HOLI = { '2026-04-29': '昭和の日', '2026-05-04': 'みどりの日', '2026-05-05': 'こどもの日', '2026-05-06': '振替休日', '2026-07-20': '海の日', '2026-08-11': '山の日', '2026-09-21': '敬老の日', '2026-09-22': '国民の休日', '2026-09-23': '秋分の日', '2026-10-12': 'スポーツの日', '2026-11-03': '文化の日', '2026-11-23': '勤労感謝の日', '2027-01-01': '元日', '2027-01-11': '成人の日', '2027-02-11': '建国記念の日', '2027-02-23': '天皇誕生日', '2027-03-22': '振替休日' };
 // 土日の登校日（行事）。担任の画面でその日の出欠をつけられる（2026-12-15 本人「行事を休む生徒もいるから記録しなきゃ」＝修学旅行 10/1〜10/4・君商祭2日目 10/31）
 const SCHOOL_DAY = { '2026-10-03': '修学旅行', '2026-10-04': '修学旅行', '2026-10-31': '君商祭' };
-const offDay = (k) => HOLI[k] || (k >= '2026-12-24' && k <= '2027-01-07' ? '冬休み' : '');
+const LONG_DEF = { '2026-12-24/2027-01-07': '冬休み' };
+// 足した休みと登校日（2026-12-15 本人「臨時の休校もあるので平日も休みに、休日も登校日にできるようにして。長期休業は長期休業で追加したい」）
+// 置き場はいつもの「1・2学期」の分（base）に相乗り：暦休＝臨時の休み／暦登＝登校日（日付→名前）・暦長＝長期休業（「はじめ/おわり」→名前）
+const koy = (t) => base['暦' + t] || {};
+function longOf(k) { for (const [r, n] of Object.entries(Object.assign({}, LONG_DEF, koy('長')))) { const [a, b] = r.split('/'); if (k >= a && k <= (b || a)) return n || '長期休業'; } return ''; }
+const schoolDay = (k) => koy('登')[k] || SCHOOL_DAY[k] || '';
+const offDay = (k) => koy('登')[k] ? '' : koy('休')[k] || HOLI[k] || longOf(k);
 function dayPeriods(key) {
-  if (!(key in DAY_TT) && offDay(key)) return [];   // 祝日・冬休み（その日だけの時間割に無い日）
+  if (koy('休')[key] && !koy('登')[key]) return [];   // 臨時の休み（時間割が入っていても休み）
+  if (!(key in DAY_TT) && offDay(key)) return [];   // 祝日・長期休業（その日だけの時間割に無い日）
   if (key in DAY_TT) return (DAY_TT[key] || []).map((x, i) => { const [s, only] = x.split('＠'); return only ? { p: i + 1, s, only } : { p: i + 1, s }; });
   const dow = new Date(key + 'T00:00').getDay() - 1, plan = PLANS[planOf(key)] || PLANS.normal;
   return (CLS[dow] || []).map((s, i) => ({ p: i + 1, s })).filter((x) => plan[x.p]);
@@ -979,6 +1003,50 @@ function openTok(swap) {
   };
   openSheet('tok', swap);
 }
+// ===== 休みと登校日（2026-12-15）=====
+let kyKind = '休';
+function koySet(t, key, name) {   // name が null なら消す
+  const o = Object.assign({}, koy(t)); if (name === null) delete o[key]; else o[key] = name;
+  if (Object.keys(o).length) base['暦' + t] = o; else delete base['暦' + t];
+  store.set('att-base', base); dirty('b');
+}
+function openKoy(swap, kind) {
+  const md = (k) => jpDate(k).replace(/（.）/, ''), today = ymd(new Date());
+  if (kind) kyKind = kind;
+  const one = (t, lbl) => { const e = Object.entries(koy(t)).sort(); return e.length ? `<h3>${lbl}</h3>` + e.map(([k, n]) => { const [a, b] = k.split('/');
+    return `<div class="tk"><span>${md(a)}${b && b !== a ? '〜' + md(b) : ''}　<em>${n}</em>${b && b !== a ? ` <i>${nDays(a, b)}日間</i>` : ''}</span><button type="button" data-kydel="${t}|${k}">消す</button></div>`; }).join('') : ''; };
+  const def = Object.entries(LONG_DEF).map(([k, n]) => { const [a, b] = k.split('/'); return `${n} ${md(a)}〜${md(b)}`; }).join('・');
+  $('#kyList').innerHTML = (one('休', '臨時の休み') + one('登', '登校日') + one('長', '長期休業')) || '<p class="note" style="margin:6px 0 0">足したものはありません。</p>';
+  $('#kyList').innerHTML += `<p class="note" style="margin:8px 0 0">はじめから入っているもの：祝日・${def}・土日の登校日（${Object.entries(SCHOOL_DAY).map(([k, n]) => `${md(k)} ${n}`).join('・')}）。この日も上で登校日・休みに変えられます。</p>`;
+  const setKind = (k) => { kyKind = k; $('#kyKind').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.ky === k)); $('#kyName').placeholder = k === '休' ? '臨時休校' : k === '登' ? '行事の名前（例 体育祭）' : '春休み・夏休みなど'; };
+  setKind(kyKind);
+  if (!swap || !$('#kyFrom').value) { $('#kyFrom').value = dkey; $('#kyTo').value = dkey; }
+  const showN = () => { const f = $('#kyFrom').value, t = $('#kyTo').value; $('#kyN').textContent = f && t && t >= f && t !== f ? `${nDays(f, t)}日間` : ''; };
+  $('#kyFrom').onchange = () => { if ($('#kyTo').value < $('#kyFrom').value) $('#kyTo').value = $('#kyFrom').value; showN(); };
+  $('#kyFrom').oninput = $('#kyFrom').onchange; $('#kyTo').onchange = showN; $('#kyTo').oninput = showN; showN();
+  $('#kyKind').onclick = (e) => { const b = e.target.closest('[data-ky]'); if (b) setKind(b.dataset.ky); };
+  $('#kyList').onclick = (e) => { const b = e.target.closest('[data-kydel]'); if (!b) return; const [t, k] = b.dataset.kydel.split('|'), n = koy(t)[k];
+    koySet(t, k, null); renderDay(); openKoy(true); toast(`「${n}」を消しました`, () => { koySet(t, k, n); renderDay(); openKoy(true); }); };
+  $('#kyOk').onclick = () => {
+    const f = $('#kyFrom').value, t = $('#kyTo').value || f, nm = $('#kyName').value.trim().replace(/[<>&"'|]/g, '').slice(0, 20);
+    if (!f || t < f) { toast('はじめとおわりの日付を入れてください'); return; }
+    if (nDays(f, t) > 120) { toast('長すぎます（120日まで）'); return; }
+    if (kyKind === '長') { koySet('長', `${f}/${t}`, nm || '長期休業'); }
+    else {   // 1日ずつ入れる。同じ日の反対の印は外す（休み⇔登校日）
+      const o = kyKind === '休' ? '登' : '休', mine = Object.assign({}, koy(kyKind)), other = Object.assign({}, koy(o)); let n = 0;
+      for (let k = f, i = 0; k <= t && i < 120; k = nextDay(k), i++) {
+        if (kyKind === '休' && !isWd(k)) continue;   // 臨時の休みは平日だけ（土日はもとから休み）
+        mine[k] = nm || (kyKind === '休' ? '臨時休校' : '登校日'); delete other[k]; n++;
+      }
+      if (!n) { toast('平日がありません（土日はもとから休みです）'); return; }
+      base['暦' + kyKind] = mine; if (Object.keys(other).length) base['暦' + o] = other; else delete base['暦' + o];
+      store.set('att-base', base); dirty('b');
+    }
+    renderDay(); toast(kyKind === '休' ? '臨時の休みを足しました' : kyKind === '登' ? '登校日を足しました' : '長期休業を足しました');
+    $('#kyFrom').value = ''; $('#kyTo').value = ''; $('#kyName').value = ''; openKoy(true);
+  };
+  openSheet('koyomi', swap);
+}
 // 長押し＝取り消し（2026-12-14 本人）。6秒だけ元に戻せる
 let tTimer = 0;
 function toast(msg, undo) {
@@ -1017,10 +1085,10 @@ function renderDay() {
   if (dfill) $('#dTtl').innerHTML = `2B ${jpDate(dkey)}${di >= 0 && r.at ? '<span class="fdone">入れた</span>' : ''}`;
   // 授業の無い平日（行事など）も1日の出欠はつける（2026-12-15 本人「授業ない行事の日も出欠取らなきゃいけない」）。土日・祝日・長い休みは「休み」
   const noCls = !ps.length, wk = new Date(dkey + 'T00:00').getDay(), off = offDay(dkey);
-  if (noCls && (wk === 0 || wk === 6 || off) && !SCHOOL_DAY[dkey]) { $('#dBody').innerHTML = dbar + `<p class="empty">${off ? `${jpDate(dkey)}は休み（${off}）。` : '土日は2Bの授業がありません。'}‹ › か日付で、つける日を選んでください。</p>` + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
+  if (noCls && (wk === 0 || wk === 6 || off) && !schoolDay(dkey)) { $('#dBody').innerHTML = dbar + `<p class="empty">${off ? `${jpDate(dkey)}は休み（${off}）。` : '土日は2Bの授業がありません。'}‹ › か日付で、つける日を選んでください。</p><button class="sub" type="button" id="kyOpen" data-kyk="登">この日を登校日にする（休みと登校日）</button>` + (dfill ? '<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>' : ''); return; }
   const plan = PLANS[planOf(dkey)] || PLANS.normal, now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
   const isToday = dkey === ymd(now);
-  const tt = noCls ? `<div class="noc">授業なし（${SCHOOL_DAY[dkey] || '行事など'}）・1日の出欠だけ</div>` : ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
+  const tt = noCls ? `<div class="noc">授業なし（${schoolDay(dkey) || '行事など'}）・1日の出欠だけ</div>` : ps.map(({ p, s, only }) => `<div class="${isToday && nm >= toMin(plan[p][0]) - 10 && nm <= toMin(plan[p][1]) ? 'now' : ''}"><b>${p}</b>${s}${only ? `（${only}だけ）` : ''}</div>`).join('');
   let tiles = '';
   for (let i = 1; i <= n; i++) {
     if (!shown('2B', i)) continue;
@@ -1071,6 +1139,7 @@ function renderDay() {
     (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
     (noCls ? '' : `<h3>限ごと</h3><table class="pp">${rows}</table>`) +
     `<button class="sub" type="button" id="tkOpen">特別指導の期間${tokPeriods().filter((x) => x.to >= ymd(new Date())).length ? `（いま・これから ${tokPeriods().filter((x) => x.to >= ymd(new Date())).length}件）` : ''}</button>` +
+    `<button class="sub" type="button" id="kyOpen">休みと登校日（臨時の休み・登校日・長期休業）</button>` +
     `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>` + howTo(`番号を押す：1回で欠席・2回で遅刻（はじめは1限から）・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから数字でその限を押す。まだ来ていない・限ごとの直しは「くわしく」。${done}`);
 }
 // ===== 担任の前の日をまとめて入れる =====
@@ -1103,6 +1172,7 @@ function openDfList() {
 document.addEventListener('click', (e) => {
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'tkOpen') { openTok(); return; }
+  if (id === 'kyOpen') { openKoy(false, e.target.dataset.kyk || ''); return; }
   if (id === 'dfStart') { history.pushState({ tab: 'day', dfill: true }, ''); dfillGo('first'); return; }
   if (!dfill) return;
   const L = dfillList(), i = L.indexOf(dkey);
@@ -1151,7 +1221,7 @@ function openDay(no) {
 $('#dToday').onclick = () => { if (dfill) dfEnd(); else { dkey = ymd(new Date()); renderDay(); } scrollTo(0, 0); };
 // ‹ › ＝前・次の平日（土日・祝日・冬休みは飛ばす。2026-12-04 本人「右左の矢印で前回、次回にも簡単に移動できるように」→2026-12-15 行事の日も出欠を取るので平日は全部）
 addEventListener('scroll', () => { const h = document.querySelector('#tab-day header'); if (!h) return; if (scrollY > 120) h.classList.add('mini'); else if (scrollY < 20) h.classList.remove('mini'); }, { passive: true });
-const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (SCHOOL_DAY[ymd(d)] || (w && w !== 6 && !(offDay(ymd(d)) && !dayPeriods(ymd(d)).length))) break; } dkey = ymd(d); askOther = null; renderDay(); };
+const moveDay = (n) => { const d = new Date(dkey + 'T00:00'); for (let i = 0; i < 40; i++) { d.setDate(d.getDate() + n); const w = d.getDay(); if (schoolDay(ymd(d)) || (w && w !== 6 && !(offDay(ymd(d)) && !dayPeriods(ymd(d)).length))) break; } dkey = ymd(d); askOther = null; renderDay(); };
 $('#dCal').onclick = () => openCal('day');
 $('#dPrev').onclick = () => moveDay(-1);
 $('#dNext').onclick = () => moveDay(1);
@@ -1362,7 +1432,7 @@ function statTally() {
       const n = Number(no); if (n > sizes['2B'] || !shown('2B', n)) continue;
       for (const it of statItems(st)) { row.push(Object.assign({ no: n }, it)); if (it.k) { const x = t[n] = t[n] || {}; x[it.k] = (x[it.k] || 0) + 1; } }
     }
-    if (isWd(d) || SCHOOL_DAY[d]) nd++;
+    if ((isWd(d) && !offDay(d)) || schoolDay(d)) nd++;
     if (row.some((x) => x.tag !== '特別指導（出席）')) dl.push({ d, row: row.sort((a, b) => a.no - b.no) });
   }
   return { t, dl, nd };
@@ -1389,7 +1459,7 @@ function renderStat() {
       const det = (x) => x.k === '停忌' ? x.tag : x.tag.startsWith('まだ') ? 'まだ' : x.tag.replace(/^(欠席|公欠|遅刻|早退)\s*/, '').replace(/^（|）$/g, '');
       const by = (k, nm) => { const v = row.filter((x) => x.k === k); return v.length ? `<small><b>${nm}</b> ${v.map((x) => { const t = det(x); return `${x.no}${t ? `（${t}）` : ''}`; }).join('・')}</small>` : ''; };
       const ref = row.filter((x) => !x.k && x.tag !== '特別指導（出席）');
-      h += `<button type="button" class="it hi" data-sday="${d}">${jpDate(d)}${SCHOOL_DAY[d] ? `<em>${SCHOOL_DAY[d]}</em>` : ''}${by('欠', '欠席')}${by('停忌', '出停忌引')}${by('遅', '遅刻')}${by('早', '早退')}${by('公', '公欠')}${ref.length ? `<small><b>数えない</b> ${ref.map((x) => `${x.no}（${x.tag}）`).join('・')}</small>` : ''}</button>`;
+      h += `<button type="button" class="it hi" data-sday="${d}">${jpDate(d)}${schoolDay(d) && !isWd(d) ? `<em>${schoolDay(d)}</em>` : ''}${by('欠', '欠席')}${by('停忌', '出停忌引')}${by('遅', '遅刻')}${by('早', '早退')}${by('公', '公欠')}${ref.length ? `<small><b>数えない</b> ${ref.map((x) => `${x.no}（${x.tag}）`).join('・')}</small>` : ''}</button>`;
     }
     body = `<div class="flist sday">${h || '<p class="empty">この期間に、欠席・遅刻・早退などの記録はありません。</p>'}</div><p class="note">日付を押すと、担任の画面でその日を開いて直せます。</p>`;
   }
@@ -1462,7 +1532,7 @@ const shown = (cls, no) => !(base[gapKey(cls)] || {})[no];
 // 番号の横の字（2026-12-11 本人「出席番号だけだと誰かわからないから漢字一文字入れたい」）：名字の1文字目。前の分の「字2A」に**文字の番号（コードポイント）**で持つ
 // （置き場のGASは前の分の値を数で持つため＝GASの直しは不要。公開のコードには書かない）。2Bは担任・2B科人・2B総探に共通
 const jiKey = (cls) => '字' + (cls === '2B総探' ? '2B' : cls);
-const isMeta = (k) => k.startsWith('欠番') || k.startsWith('字');
+const isMeta = (k) => k.startsWith('欠番') || k.startsWith('字') || k.startsWith('暦');
 const ji = (cls, no) => { const c = Number((base[jiKey(cls)] || {})[no]); return c > 32 ? String.fromCodePoint(c).replace(/[<>&"']/g, '') : ''; };
 const jiSp = (cls, no) => { const j = ji(cls, no); return j ? ' ' + j : ''; };
 const jiTag = (cls, no) => { const j = ji(cls, no); return j ? `<i>${j}</i>` : ''; };
@@ -1533,7 +1603,7 @@ function parseDays(txt) {
   if (!nd && !nr) return { err: '日ごと・授業ごとの記録がありません（フジ子が用意した文をそのまま貼ってください）' };
   return { days: d, recs: r, base: b, nd, nr, ver };
 }
-const baseToText = () => Object.entries(base).filter(([k]) => !k.startsWith('字')).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' || k.startsWith('欠番') ? no : `${no}=${c}`).join(' ')}`).join('\n');
+const baseToText = () => Object.entries(base).filter(([k]) => !k.startsWith('字') && !k.startsWith('暦')).map(([k, v]) => `${k}: ${Object.entries(v).map(([no, c]) => k === '会計' || k.startsWith('欠番') ? no : `${no}=${c}`).join(' ')}`).join('\n');
 
 // ===== 送る・取り直す（GAS＝スプレッドシートと授業カレンダー。送るのは番号と区分だけ） =====
 let gas = store.get('att-gas', '');
