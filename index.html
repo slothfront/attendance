@@ -111,6 +111,8 @@ h3{margin:18px 14px 6px;font-size:15px;font-weight:900}
 .later .ps{display:flex;gap:4px;flex-wrap:wrap}
 .later .ps button{border:0;background:var(--sky);border-radius:6px;min-width:40px;height:36px;font-weight:800;cursor:pointer}
 .later .ps button.on{background:var(--yellow)}
+.later .ps.pline{flex-basis:100%;align-items:center}
+.later .ps i{font-style:normal;font-size:12px;font-weight:800;color:var(--mute);min-width:3.2em}
 .later .more{margin-left:auto;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:6px 10px;font-weight:700;font-size:13px;cursor:pointer}
 table.pp{border-collapse:collapse;width:calc(100% - 24px);margin:0 12px}
 table.pp td{border-bottom:1px solid var(--line);padding:7px 4px;font-size:14px;vertical-align:top}
@@ -601,13 +603,20 @@ document.addEventListener('click', (e) => {
   }
   if (e.target.id === 'dAllOk') { dayRec(true).at = Date.now(); saveDays(); dirty('d:' + dkey); renderDay(); return; }
   const q = e.target.closest('[data-in],[data-out]');
-  if (q) {   // 1回目＝その限から／まで・2回目＝その限の途中・3回目＝途中を外す
+  if (q) {   // 1回目＝その限から／まで・2回目＝その限の途中・3回目＝外す
     const no = Number(q.dataset.no), st = dayRec().m[no] || {}, isIn = 'in' in q.dataset, p = Number(isIn ? q.dataset.in : q.dataset.out);
     const key = isIn ? 'in' : 'out', code = isIn ? '遅' : '早', fix = Object.assign({}, st.fix || {});
     if (st[key] !== p) { if (st[key] && fix[st[key]] === code) delete fix[st[key]]; setDay(no, isIn ? { s: '遅', in: p, fix } : { s: st.s === '遅' ? '遅' : '早', out: p, fix }); }
-    else { if (fix[p] === code) delete fix[p]; else fix[p] = code; setDay(no, { fix }); }
+    else if (fix[p] !== code) { fix[p] = code; setDay(no, { fix }); }
+    else { delete fix[p]; const pt = { fix }; pt[key] = undefined; if (!isIn && st.s !== '遅') pt.s = '早'; setDay(no, pt); }   // 3回目＝外す（2026-12-15 遅刻かつ早退が入れにくかった）
     return;
   }
+  const pq = e.target.closest('[data-pk]');
+  if (pq) { const no = Number(pq.dataset.no), p = Number(pq.dataset.pk), ps = dayPeriods(dkey), st = dayRec().m[no] || {}, k = new Set(pkSel(st, ps));
+    if (k.has(p)) k.delete(p); else k.add(p);
+    if (!k.size || ps.every((x) => k.has(x.p))) setDay(no, { s: '公' }, true);
+    else { const fix = {}; ps.forEach((x) => { if (!k.has(x.p)) fix[x.p] = ''; }); setDay(no, { s: '公', fix }, true); }
+    return; }
   const hq = e.target.closest('[data-hk]');
   if (hq) { const no = Number(hq.dataset.no), p = Number(hq.dataset.hk), st = dayRec().m[no] || {}, hk = Object.assign({}, st.hk || {});
     const v = ((hk[p] || 0) + 1) % 3; if (v) hk[p] = v; else delete hk[p]; setDay(no, { hk }); return; }
@@ -816,6 +825,8 @@ function kindOf(st) {
   if (st.s === '早' || st.out) return '早';
   return '';
 }
+// 数時間だけの公欠（2026-12-15 本人「数時間だけ公欠という場合がある」）：s '公' のまま、公欠でない限を fix '' にする。空＝1日まるごと
+const pkSel = (st, ps) => st && st.s === '公' && st.fix && Object.values(st.fix).includes('') ? ps.filter((x) => st.fix[x.p] === undefined || st.fix[x.p] === '公').map((x) => x.p) : [];
 const kindRec = (k) => k === '保' ? { hk: {} } : k ? { s: k } : {};
 // days[日付] = { at, m: { 番号: { s: 欠|未|遅|公|停|忌|'', in: 来た限, out: 帰った限, fix: { 限: 区分 } } } }
 let days = store.get('att-days', {});
@@ -874,6 +885,7 @@ function clearDay(no) {
 }
 function tileOf(st) {
   if (!st || (!st.s && !st.out && !st.fix && !st.hk)) return { cls: '', tag: '' };
+  if (st.s === '公') { const k = pkSel(st, dayPeriods(dkey)); if (k.length) return { cls: '公', tag: `公${k.join('・')}限` }; }
   if (WHOLE.includes(st.s)) return { cls: st.s, tag: st.s };
   if (st.s === '未') return { cls: '未', tag: 'まだ' };
   if (st.hk) { const h = Object.keys(st.hk).map(Number).sort((a, b) => a - b); return { cls: '保', tag: h.length ? `保${h.join('・')}限` : '保健室' }; }
@@ -906,22 +918,26 @@ function renderDay() {
   const nos = Object.keys(r.m).map(Number).sort((a, b) => a - b);
   // 限の数字：1回＝その限から（来た）／まで（帰った）・同じ数字をもう1回＝その限の途中・もう1回で戻る（2026-12-14 本人「時間２回タッチで途中から」）
   // 保健室：1回＝その限ずっと・2回＝途中から・3回で外す（何限でも足せる）
-  const later = nos.filter((no) => { const st = r.m[no]; return !WHOLE.includes(st.s) && (['未', '遅', '早'].includes(st.s) || st.out || st.fix || st.hk); }).map((no) => {
+  const later = nos.filter((no) => { const st = r.m[no]; return st.s === '公' || !WHOLE.includes(st.s) && (['未', '遅', '早'].includes(st.s) || st.out || st.fix || st.hk); }).map((no) => {
     const st = r.m[no], fx0 = st.fix || {};
     const pb = (attr, on, mid, label) => ps.map(({ p }) => `<button type="button" data-no="${no}" ${attr}="${p}" class="${on === p ? (mid ? 'mid' : 'on') : ''}" aria-label="${p}限${label}${on === p && mid ? '（途中）' : ''}">${p}${on === p && mid ? '<small>途中</small>' : ''}</button>`).join('');
-    let btns = '', txt = '';
-    if (st.hk) {
+    let btns = '', txt = '', rows2 = '';
+    if (st.s === '公') {   // 公欠：押さない＝1日まるごと・限を押すとその限だけ
+      const k = pkSel(st, ps);
+      btns = ps.map(({ p }) => `<button type="button" data-no="${no}" data-pk="${p}" class="${k.includes(p) ? 'hk1' : ''}" aria-label="${p}限 公欠${k.includes(p) ? '' : 'でない'}">${p}</button>`).join('');
+      txt = k.length ? `公欠・${k.join('・')}限だけ` : '公欠・1日（数時間だけなら限を押す）';
+    } else if (st.hk) {
       btns = ps.map(({ p }) => { const v = st.hk[p] || 0; return `<button type="button" data-no="${no}" data-hk="${p}" class="${v ? 'hk' + v : ''}" aria-label="${p}限 保健室${v === 2 ? '（途中から）' : v ? '' : 'なし'}">${p}${v === 2 ? '<small>途中</small>' : ''}</button>`; }).join('');
       const h = Object.keys(st.hk).map(Number).sort((a, b) => a - b);
       txt = h.length ? '保健室・' + h.map((p) => p + '限' + (st.hk[p] === 2 ? '途中から' : '')).join('・') : '保健室・何限→';
-    } else if (st.s === '未' || st.s === '遅') {
-      btns = pb('data-in', st.in, st.in && fx0[st.in] === '遅', 'から来た');
-      txt = st.s === '未' ? 'まだ・何限から→' : !st.in ? '遅刻・何限から→' : `${st.in}限${fx0[st.in] === '遅' ? 'の途中' : ''}から` + (st.out ? `・${st.out}限まで` : '');
-    } else if (st.s === '早' || st.out) {
-      btns = pb('data-out', st.out, st.out && fx0[st.out] === '早', 'まで出た');
-      txt = !st.out ? '早退・何限まで→' : `${st.out}限${fx0[st.out] === '早' ? 'の途中' : ''}まで`;
+    } else if (['未', '遅', '早'].includes(st.s) || st.out) {
+      // 遅刻と早退の両方を同じ行で（2026-12-15 本人「遅刻且つ早退がうまく入力できなかった」）：来た＝何限から・帰った＝何限まで
+      const tin = st.in ? `${st.in}限${fx0[st.in] === '遅' ? 'の途中' : ''}から` : '', tout = st.out ? `${st.out}限${fx0[st.out] === '早' ? 'の途中' : ''}まで` : '';
+      txt = st.s === '未' ? 'まだ・何限から→' : st.s === '遅' ? (tin || '遅刻') + (tout ? '・' + tout : '') : tout || '早退・何限まで→';
+      rows2 = `<span class="ps pline"><i>来た</i>${pb('data-in', st.in, st.in && fx0[st.in] === '遅', 'から来た')}</span>` +
+        (st.s === '未' ? '' : `<span class="ps pline"><i>帰った</i>${pb('data-out', st.out, st.out && fx0[st.out] === '早', 'まで出た')}</span>`);
     } else txt = '限ごとに直した';
-    return `<div class="it"><span class="no">${no}${jiAfter('2B', no)}</span><span class="st">${txt}</span>${btns ? `<span class="ps">${btns}</span>` : ''}<button class="more" type="button" data-more="${no}">くわしく</button></div>`;
+    return `<div class="it"><span class="no">${no}${jiAfter('2B', no)}</span><span class="st">${txt}</span><button class="more" type="button" data-more="${no}">くわしく</button>${btns ? `<span class="ps pline"><i>${st.s === '公' ? '公欠' : '保健室'}</i>${btns}</span>` : ''}${rows2}</div>`;
   }).join('');
   // 限ごとのまとめ（出席簿と照らす用）
   const per = {}; ps.forEach(({ p }) => per[p] = {});
@@ -934,12 +950,12 @@ function renderDay() {
   $('#dBody').innerHTML = dfill ? dbar + `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     `<button class="big" type="button" id="dfGo">${di >= DL.length - 1 ? '入れた（これで最後）' : '入れた・次の日へ ›'}</button>` +
     `<button class="sub" type="button" id="dfEnd">おわる（今日に戻る）</button>` +
-    `<p class="note">出席簿を見て番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出たかは下の数字（同じ数字をもう1回押すと、その限の途中）。全員出席の日も押さずに「次の日へ」。${dkey === '2026-11-30' ? '<br>この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。' : ''}${sendNote()}</p>` +
+    `<p class="note">出席簿を見て番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出たかは下の「来た」「帰った」の数字（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから下の数字でその限を押す。全員出席の日も押さずに「次の日へ」。${dkey === '2026-11-30' ? '<br>この日は2限が家庭総合（文学国語と入れ替え）。5限も家庭総合のままにしています。' : ''}${sendNote()}</p>` +
     (later ? `<h3>遅刻・早退・保健室</h3><div class="later">${later}</div>` : '') +
     `<h3>限ごと</h3><table class="pp">${rows}</table>`
   : `<div class="tt">${tt}</div><div class="g" id="dgrid">${tiles}</div><div class="sum">${sum}</div>` +
     (r.at ? '' : '<button class="big" type="button" id="dAllOk">全員出席で記録する</button>') +
-    `<p class="note">番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（同じ数字をもう1回で、その限の途中）。まだ来ていない・限ごとの直しは「くわしく」。${done}${sendNote()}</p>` +
+    `<p class="note">番号を押す：1回で欠席・2回で遅刻・3回で早退・4回で保健室・5回で公欠・6回で忌引・7回で出停・8回で元に戻る。長押しで取り消し。何限から来た・何限まで出た・何限に保健室にいたかは「あとで足す」の数字を押す（遅刻と早退の両方も入る。同じ数字をもう1回でその限の途中・3回で外す）。数時間だけの公欠は、公欠にしてから数字でその限を押す。まだ来ていない・限ごとの直しは「くわしく」。${done}${sendNote()}</p>` +
     (later ? `<h3>あとで足す</h3><div class="later">${later}</div>` : '') +
     `<h3>限ごと</h3><table class="pp">${rows}</table>` +
     `<button class="sub" type="button" id="dfStart">前の日をまとめて入れる（11/19〜12/2）</button>`;
