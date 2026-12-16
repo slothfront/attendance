@@ -46,6 +46,26 @@ i.ji{font:700 .8em/1 'Noto Sans JP';font-style:normal;margin-left:3px}
 .sum span{background:var(--sky);border-radius:20px;padding:4px 10px;font-weight:700;font-size:14px}
 .note{margin:8px 14px;font-size:13px;color:var(--mute);line-height:1.7}
 .empty{margin:28px 16px;font-size:15px;line-height:1.8}
+/* 名簿（2026-12-16 本人「出欠アプリに名簿機能欲しい。何かに対して提出の管理や点呼の際に使えるもの」→2Bだけ・✓と△・欠席は出さない） */
+.c.lok{background:var(--ink);color:#fff}.c.lok b,.c.lok s{color:#fff}
+.c.lpt{background:var(--yellow)}
+.lnew{display:flex;gap:8px;margin:12px}
+.lnew input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:2px solid var(--line);border-radius:8px}
+.lnew button{border:0;background:var(--ink);color:#fff;border-radius:8px;padding:0 16px;font-weight:900;font-size:15px;cursor:pointer}
+.lls{margin:0 12px;border-top:2px solid var(--ink)}
+.lls button{display:flex;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:12px 4px;text-align:left;cursor:pointer;font:inherit}
+.lls b{font-size:16px;font-weight:900;flex:1;min-width:0;overflow-wrap:anywhere}
+.lls small{font-size:12px;color:var(--mute);font-weight:700;white-space:nowrap}
+.lls em{font-style:normal;font-size:13px;font-weight:900;white-space:nowrap}
+.lls em.done{color:var(--blue)}
+.lcnt{display:flex;gap:8px;margin:10px 12px 0;flex-wrap:wrap}
+.lcnt span{background:var(--sky);border-radius:6px;padding:6px 10px;font-weight:900;font-size:14px}
+.lcnt span.ok{background:var(--ink);color:#fff}.lcnt span.pt{background:var(--yellow)}
+.lnot{margin:10px 12px 0;padding:10px 12px;border:2px solid var(--line);border-radius:8px;font-size:15px;font-weight:700;line-height:1.6}
+.lnot button{margin-left:8px;border:2px solid var(--ink);background:#fff;border-radius:6px;padding:4px 10px;font-weight:700;font-size:13px;cursor:pointer}
+.lact{display:flex;gap:8px;margin:12px}
+.lact button{flex:1;border:2px solid var(--ink);background:#fff;border-radius:8px;padding:10px;font-weight:900;font-size:14px;cursor:pointer}
+@media (min-width:560px){ #tab-list .g{grid-template-columns:repeat(8,1fr)} }
 .big{display:block;width:calc(100% - 24px);margin:10px 12px;padding:14px;border:0;border-radius:8px;background:var(--ink);color:#fff;font-weight:900;font-size:16px;cursor:pointer}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
 nav.tabs button{flex:1;border:0;background:none;padding:12px 0 14px;font-weight:900;font-size:15px;cursor:pointer}
@@ -239,11 +259,16 @@ table.tl tr.tot td{border-top:2px solid var(--ink);border-bottom:0;font-weight:8
   <div class="seg" role="tablist"><button type="button" data-seg="mine">自分の授業</button><button type="button" data-seg="hr">2B（担任）</button><button type="button" data-seg="stat">2B 出席簿</button></div>
   <div id="sBody"></div>
 </section>
+<section id="tab-list" hidden>
+  <header><div class="row"><small id="lSub">2Bの名簿（提出・点呼）</small><button class="icon" type="button" data-set>設定</button></div><h1 id="lTtl">名簿</h1></header>
+  <div id="lBody"></div>
+</section>
 </div>
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="class" aria-selected="true">授業</button>
   <button role="tab" data-tab="day" aria-selected="false">担任</button>
   <button role="tab" data-tab="sum" aria-selected="false">集計</button>
+  <button role="tab" data-tab="list" aria-selected="false">名簿</button>
 </nav>
 
 <div class="sheet" id="mark" hidden><div class="panel" role="dialog" aria-labelledby="markH">
@@ -1628,6 +1653,7 @@ function syncStatus() {
 function itemOf(k) {
   if (k === 'b') return { t: 'base', v: base };
   const id = k.slice(2);
+  if (k[0] === 'l') return { t: 'list', k: id, v: lists[id] || { at: Date.now(), del: 1, m: {} } };
   return k[0] === 'r' ? { t: 'rec', k: id, v: recs[id] || { at: Date.now(), m: {} } } : { t: 'day', k: id, v: days[id] || { at: Date.now(), m: {} } };
 }
 async function sync() {
@@ -1646,30 +1672,71 @@ async function sync() {
     if (j.events) store.set('att-cal', { events: j.events, at: Date.now() });
     for (const [k, v] of Object.entries(j.recs || {})) if (!queue['r:' + k] && (!recs[k] || (v.at || 0) > (recs[k].at || 0))) recs[k] = v;
     for (const [k0, v] of Object.entries(j.days || {})) { const k = dayKey(k0); if (k && !queue['d:' + k] && (!days[k] || (v.at || 0) > (days[k].at || 0))) days[k] = v; }
+    for (const [k, v] of Object.entries(j.lists || {})) if (!queue['l:' + k] && (!lists[k] || (v.at || 0) > (lists[k].at || 0))) lists[k] = v;
+    store.set('att-lists', lists);
     if (!queue.b && j.base && Object.keys(j.base).length) { base = j.base; store.set('att-base', base); }
     normRecs(); saveRecs(); saveDays();
     syncAt = Date.now(); store.set('att-sync', syncAt);
   } catch (e) { syncErr = navigator.onLine === false ? '電波がありません' : (e.message || 'つながりません'); }
   syncing = false; syncStatus();
   if (!picked) cur = autoPick();   // 自分で選んでいなければ、取り直したカレンダーで選び直す
-  renderClass(); renderDay(); renderSum();
+  renderClass(); renderDay(); renderSum(); renderList();
 }
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+
+// ===== 名簿（2Bだけ・押すたびに ✓→△→空。提出物・点呼）=====
+// lists[id] = { at, t: 題, d: 作った日, m: { 番号: 1(✓)|2(△) }, del: 1(消した) }。置き場のシート「名簿」へ 'l:id' で送る
+let lists = store.get('att-lists', {}), lsel = null;
+const saveLists = () => store.set('att-lists', lists);
+const lTouch = (id) => { lists[id].at = Date.now(); saveLists(); dirty('l:' + id); };
+const lNos = () => Array.from({ length: sizes['2B'] }, (_, i) => i + 1).filter((i) => shown('2B', i));
+function lCount(L) { const ok = [], pt = [], no = []; for (const i of lNos()) { const v = (L.m || {})[i]; (v === 1 ? ok : v === 2 ? pt : no).push(i); } return { ok, pt, no }; }
+function renderList() {
+  const body = $('#lBody'); if (!body) return;
+  const L = lsel && lists[lsel] && !lists[lsel].del ? lists[lsel] : null;
+  if (!L) {
+    lsel = null; $('#lTtl').textContent = '名簿'; $('#lSub').textContent = '2Bの名簿（提出・点呼）';
+    const ids = Object.keys(lists).filter((k) => !lists[k].del).sort((a, b) => (lists[b].d || '').localeCompare(lists[a].d || '') || (lists[b].c || 0) - (lists[a].c || 0));
+    body.innerHTML = `<form class="lnew" id="lNew"><input id="lName" placeholder="新しい名簿の名前（例：進路希望調査・修学旅行の点呼）" aria-label="新しい名簿の名前" autocomplete="off"><button type="submit">作る</button></form>` +
+      (ids.length ? `<div class="lls">${ids.map((id) => { const x = lists[id], c = lCount(x), md = jpDate(x.d).replace(/（.）/, '');
+        return `<button type="button" data-lid="${id}"><b>${esc(x.t)}</b><small>${md}</small><em class="${c.no.length ? '' : 'done'}">${c.no.length ? `まだ ${c.no.length}` : 'そろった'}</em></button>`; }).join('')}</div>`
+        : '<p class="empty">名簿はまだありません。上に名前を入れて「作る」。<br>番号を押すと ✓、もう1回で △（一部・あとで）、もう1回で空に戻ります。</p>');
+    $('#lNew').onsubmit = (e) => { e.preventDefault(); const t = $('#lName').value.trim(); if (!t) { $('#lName').focus(); return; }
+      const id = 'L' + Date.now().toString(36); lists[id] = { t, d: ymd(new Date()), c: Date.now(), m: {} }; lTouch(id); lOpen(id); };
+    body.querySelectorAll('[data-lid]').forEach((b) => b.onclick = () => lOpen(b.dataset.lid));
+    return;
+  }
+  const c = lCount(L), md = jpDate(L.d).replace(/（.）/, '');
+  $('#lTtl').textContent = L.t; $('#lSub').textContent = `2Bの名簿・${md}に作成`;
+  const tiles = lNos().map((i) => { const v = (L.m || {})[i]; return `<button class="c ${v === 1 ? 'lok' : v === 2 ? 'lpt' : ''}" type="button" data-lno="${i}" aria-label="${i}番${ji('2B', i)} ${v === 1 ? '済み' : v === 2 ? '一部' : 'まだ'}">${jiTag('2B', i)}${i}${v ? `<s>${v === 1 ? '✓' : '△'}</s>` : ''}</button>`; }).join('');
+  body.innerHTML = `<div class="lcnt"><span class="ok">✓ ${c.ok.length}</span><span class="pt">△ ${c.pt.length}</span><span>まだ ${c.no.length}</span></div>` +
+    `<div class="g" id="lgrid">${tiles}</div>` +
+    `<div class="lnot">${c.no.length ? `まだ：${c.no.join('・')}<button type="button" id="lCopy">写す</button>` : 'まだの人はいません。'}${c.pt.length ? `<br>△：${c.pt.join('・')}` : ''}</div>` +
+    `<div class="lact"><button type="button" id="lBack">名簿の一覧へ</button><button type="button" id="lRen">名前を変える</button><button type="button" id="lDel">消す</button></div>`;
+  $('#lgrid').onclick = (e) => { const b = e.target.closest('[data-lno]'); if (!b) return; const no = Number(b.dataset.lno);
+    L.m = L.m || {}; const v = ((L.m[no] || 0) + 1) % 3; if (v) L.m[no] = v; else delete L.m[no]; lTouch(lsel); renderList(); };
+  if ($('#lCopy')) $('#lCopy').onclick = async () => { const txt = `${L.t} まだ：${c.no.join('・')}`; try { await navigator.clipboard.writeText(txt); toast('写しました（貼り付けられます）'); } catch (er) { toast(txt); } };
+  $('#lBack').onclick = () => history.back();
+  $('#lRen').onclick = () => { const t = prompt('名簿の名前', L.t); if (t && t.trim()) { L.t = t.trim(); lTouch(lsel); renderList(); } };
+  $('#lDel').onclick = () => { const id = lsel; lists[id].del = 1; lTouch(id); history.back(); toast(`「${L.t}」を消しました`, () => { delete lists[id].del; lTouch(id); renderList(); }); };
+}
+function lOpen(id) { lsel = id; history.pushState({ tab: 'list', l: id }, ''); renderList(); scrollTo(0, 0); }
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ===== タブ（切り替えるたびに履歴を積む＝「戻る」で前のタブ） =====
 let tab = 'class';
 function show(t, fromHistory) {
   tab = t;
-  if (t === 'sum') renderSum(); if (t === 'day') renderDay(); if (t === 'class') renderClass();
+  if (t === 'sum') renderSum(); if (t === 'day') renderDay(); if (t === 'class') renderClass(); if (t === 'list') renderList();
   document.querySelectorAll('section[id^=tab-]').forEach((s) => s.hidden = s.id !== 'tab-' + t);
   document.querySelectorAll('nav.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   if (!fromHistory && (history.state || {}).tab !== t) history.pushState({ tab: t }, '');
   scrollTo(0, 0);
 }
-document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); if (fill) { fill = null; picked = false; cur = autoPick(); } if (dfill) { dfill = false; dkey = ymd(new Date()); } show(b.dataset.tab); });
+document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { closeSheets(true); if (b.dataset.tab === 'list') lsel = null; if (fill) { fill = null; picked = false; cur = autoPick(); } if (dfill) { dfill = false; dkey = ymd(new Date()); } show(b.dataset.tab); });
 history.replaceState({ tab: 'class' }, '');
-addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } if (fill && !s.fill) { fillEnd(true); } if (dfill && !s.dfill) { dfEnd(true); } show(s.tab || 'class', true); });
+addEventListener('popstate', (e) => { const s = e.state || {}; closeSheets(true); if (s.sheet) { history.back(); return; } if (fill && !s.fill) { fillEnd(true); } if (dfill && !s.dfill) { dfEnd(true); } lsel = s.tab === 'list' && s.l ? s.l : null; show(s.tab || 'class', true); });
 
 // ===== 引っぱって更新（ひな形＝wiki/dev/アプリの仕上げ_引っぱって更新_ptr.js） =====
 function pullToRefresh(onRefresh) {
